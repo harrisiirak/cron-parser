@@ -237,7 +237,9 @@ export class CronDate {
    * Adds one day to the current CronDate.
    */
   addDay(): void {
-    this.#date = this.#date.plus({ days: 1 }).startOf('day');
+    const offsetMs = this.#date.offset * 60000;
+    const shifted = this.#fromLocal(this.#date.valueOf() + offsetMs + 86400000, offsetMs);
+    this.#date = this.#startOfLocal(shifted, 86400000);
   }
 
   /**
@@ -284,7 +286,8 @@ export class CronDate {
    * cannot roll the result forward into the current day again.
    */
   subtractDay(): void {
-    this.#date = this.#date.startOf('day').minus({ seconds: 1 });
+    const startOfDay = this.#startOfLocal(this.#date, 86400000);
+    this.#date = DateTime.fromMillis(startOfDay.valueOf() - 1000, { zone: this.#date.zone });
   }
 
   /**
