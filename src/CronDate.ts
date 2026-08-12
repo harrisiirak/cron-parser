@@ -118,6 +118,108 @@ export class CronDate {
   }
 
   /**
+   * Resolves a target wall-clock instant expressed in local milliseconds,
+   * replicating Luxon's guess-and-correct `fixOffset` so DST gaps and overlaps
+   * resolve identically.
+   *
+   * @param {number} localTargetMs - Target instant as if the offset were zero.
+   * @param {number} guessOffsetMs - Offset to try first, in milliseconds.
+   * @returns {DateTime}
+   * @private
+   */
+  #fromLocal(localTargetMs: number, guessOffsetMs: number): DateTime {
+    const zone = this.#date.zone;
+    const first = DateTime.fromMillis(localTargetMs - guessOffsetMs, { zone });
+    const secondOffset = first.offset * 60000;
+    if (secondOffset === guessOffsetMs) {
+      return first;
+    }
+    const candidate = DateTime.fromMillis(localTargetMs - secondOffset, { zone });
+    const thirdOffset = candidate.offset * 60000;
+    if (thirdOffset === secondOffset) {
+      return candidate;
+    }
+    return DateTime.fromMillis(localTargetMs - Math.min(secondOffset, thirdOffset), { zone });
+  }
+
+  /**
+   * Truncates to the start of a unit, taken at `from` and using `from`'s own
+   * offset as the guess. The guess matters: in an ambiguous wall-clock window it
+   * selects which of the two occurrences is returned.
+   *
+   * @param {DateTime} from
+   * @param {number} unitMs - 60000, 3600000 or 86400000.
+   * @returns {DateTime}
+   * @private
+   */
+  #startOfLocal(from: DateTime, unitMs: number): DateTime {
+    const offsetMs = from.offset * 60000;
+    const local = from.valueOf() + offsetMs;
+    return this.#fromLocal(Math.floor(local / unitMs) * unitMs, offsetMs);
+  }
+
+  /**
+   * Wall-clock fields to local milliseconds, with Luxon's correction for years
+   * below 100 - `Date.UTC` maps 0-99 onto 1900-1999.
+   *
+   * @returns {number}
+   * @private
+   */
+  static #fieldsToLocal(
+    year: number,
+    month0: number,
+    day: number,
+    hour: number,
+    minute: number,
+    second: number,
+    ms: number,
+  ): number {
+    const ts = Date.UTC(year, month0, day, hour, minute, second, ms);
+    if (year >= 0 && year < 100) {
+      return new Date(ts).setUTCFullYear(year, month0, day);
+    }
+    return ts;
+  }
+
+  /**
+   * Days in a month, 1-based month.
+   * @returns {number}
+   * @private
+   */
+  static #daysIn(year: number, month: number): number {
+    return month === 2
+      ? CronDate.#isLeapYear(year)
+        ? 29
+        : 28
+      : [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  }
+
+  /**
+   * Shifts the calendar month while preserving the wall clock, the way Luxon's
+   * `plus`/`minus({months})` does, clamping an overflowing day.
+   *
+   * @returns {DateTime}
+   * @private
+   */
+  #shiftMonth(from: DateTime, delta: number): DateTime {
+    const total = from.year * 12 + (from.month - 1) + delta;
+    const year = Math.floor(total / 12);
+    const month = (((total % 12) + 12) % 12) + 1;
+    const day = Math.min(from.day, CronDate.#daysIn(year, month));
+    const local = CronDate.#fieldsToLocal(year, month - 1, day, from.hour, from.minute, from.second, from.millisecond);
+    return this.#fromLocal(local, from.offset * 60000);
+  }
+
+  /**
+   * Start of `from`'s calendar month, using `from`'s own offset as the guess.
+   * @returns {DateTime}
+   * @private
+   */
+  #startOfMonth(from: DateTime): DateTime {
+    return this.#fromLocal(CronDate.#fieldsToLocal(from.year, from.month - 1, 1, 0, 0, 0, 0), from.offset * 60000);
+  }
+
+  /**
    * Adds one year to the current CronDate.
    */
   addYear(): void {
