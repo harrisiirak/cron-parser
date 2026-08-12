@@ -17,7 +17,7 @@ export const benchmarkResults: BenchmarkResult[] = [];
 
 type ParseExpressionFn = (
   expression: string,
-  options?: { currentDate?: Date; hashSeed: string },
+  options?: { currentDate?: Date; hashSeed: string; tz?: string },
 ) => { next: () => any };
 
 let oldParseExpression: ParseExpressionFn;
@@ -218,9 +218,10 @@ function runBenchmark(
   currentDate: Date,
   parser: ParseExpressionFn,
   iterations: number,
+  tz?: string,
 ): [number, string[]] {
   const start = performance.now();
-  const result = parser(expression, { currentDate, hashSeed: 'seed' });
+  const result = parser(expression, { currentDate, hashSeed: 'seed', tz });
   const dates: string[] = [];
   for (let i = 0; i < iterations; i++) {
     dates.push(result.next().toString());
@@ -234,6 +235,8 @@ export async function parseAndBenchMarkExpression(
   iterations = 10000,
   samples = 5,
   outputFile: string,
+  tz?: string,
+  label?: string,
 ) {
   const currentDate = new Date();
   const oldTimes: number[] = [];
@@ -243,14 +246,14 @@ export async function parseAndBenchMarkExpression(
   console.log(`running ${samples} samples of ${iterations} iterations each\n`);
 
   // Warm up run
-  runBenchmark(expression, currentDate, oldParseExpression, 1);
-  runBenchmark(expression, currentDate, newParseExpression, 1);
+  runBenchmark(expression, currentDate, oldParseExpression, 1, tz);
+  runBenchmark(expression, currentDate, newParseExpression, 1, tz);
 
   // Actual benchmark runs
   for (let i = 0; i < samples; i++) {
     console.log(`sample ${i + 1}/${samples}`);
-    const [oldTime, oldDates] = runBenchmark(expression, currentDate, oldParseExpression, iterations);
-    const [newTime, newDates] = runBenchmark(expression, currentDate, newParseExpression, iterations);
+    const [oldTime, oldDates] = runBenchmark(expression, currentDate, oldParseExpression, iterations, tz);
+    const [newTime, newDates] = runBenchmark(expression, currentDate, newParseExpression, iterations, tz);
 
     // Validate results
     const allMatched = oldDates.every((date, index) => {
@@ -277,7 +280,7 @@ export async function parseAndBenchMarkExpression(
   const newOps = Math.round(iterations / (newStats.mean / 1000));
 
   benchmarkResults.push({
-    pattern: expression,
+    pattern: label ?? expression,
     oldMean: oldStats.mean,
     newMean: newStats.mean,
     change: ((oldStats.mean - newStats.mean) / oldStats.mean) * 100,
