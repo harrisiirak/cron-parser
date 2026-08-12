@@ -246,7 +246,8 @@ export class CronDate {
    * Adds one hour to the current CronDate.
    */
   addHour(): void {
-    this.#date = this.#date.plus({ hours: 1 }).startOf('hour');
+    const shifted = DateTime.fromMillis(this.#date.valueOf() + 3600000, { zone: this.#date.zone });
+    this.#date = this.#startOfLocal(shifted, 3600000);
   }
 
   /**
@@ -297,7 +298,8 @@ export class CronDate {
    * If the hour is 0, it will subtract one day instead.
    */
   subtractHour(): void {
-    this.#date = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    const endOfHour = this.#startOfLocal(this.#date, 3600000);
+    this.#date = DateTime.fromMillis(endOfHour.valueOf() - 1000, { zone: this.#date.zone });
   }
 
   /**
