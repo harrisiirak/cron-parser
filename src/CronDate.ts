@@ -251,14 +251,15 @@ export class CronDate {
    * Adds one minute to the current CronDate.
    */
   addMinute(): void {
-    this.#date = this.#date.plus({ minutes: 1 }).startOf('minute');
+    const shifted = DateTime.fromMillis(this.#date.valueOf() + 60000, { zone: this.#date.zone });
+    this.#date = this.#startOfLocal(shifted, 60000);
   }
 
   /**
    * Adds one second to the current CronDate.
    */
   addSecond(): void {
-    this.#date = this.#date.plus({ seconds: 1 });
+    this.#date = DateTime.fromMillis(this.#date.valueOf() + 1000, { zone: this.#date.zone });
   }
 
   /**
@@ -299,7 +300,8 @@ export class CronDate {
    * If the minute is 0, it will subtract one hour instead.
    */
   subtractMinute(): void {
-    this.#date = this.#date.minus({ minutes: 1 }).endOf('minute').startOf('second');
+    const endOfMinute = this.#startOfLocal(this.#date, 60000);
+    this.#date = DateTime.fromMillis(endOfMinute.valueOf() - 1000, { zone: this.#date.zone });
   }
 
   /**
@@ -307,7 +309,7 @@ export class CronDate {
    * If the second is 0, it will subtract one minute instead.
    */
   subtractSecond(): void {
-    this.#date = this.#date.minus({ seconds: 1 });
+    this.#date = DateTime.fromMillis(this.#date.valueOf() - 1000, { zone: this.#date.zone });
   }
 
   /**
