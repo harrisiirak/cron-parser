@@ -230,7 +230,7 @@ export class CronDate {
    * Adds one month to the current CronDate.
    */
   addMonth(): void {
-    this.#date = this.#date.plus({ months: 1 }).startOf('month');
+    this.#date = this.#startOfMonth(this.#shiftMonth(this.#date, 1));
   }
 
   /**
@@ -276,7 +276,9 @@ export class CronDate {
    * If the month is 1, it will subtract one year instead.
    */
   subtractMonth(): void {
-    this.#date = this.#date.minus({ months: 1 }).endOf('month').startOf('second');
+    const back = this.#shiftMonth(this.#date, -1);
+    const endOfMonth = this.#startOfMonth(this.#shiftMonth(back, 1));
+    this.#date = DateTime.fromMillis(endOfMonth.valueOf() - 1000, { zone: this.#date.zone });
   }
 
   /**
