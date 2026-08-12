@@ -227,6 +227,108 @@ describe('CronDate', () => {
     expect(date2.getSeconds()).toEqual(0);
   });
 
+  test('addSecond advances one second and preserves milliseconds', () => {
+    const date1 = new CronDate(new Date('2021-06-15T10:20:30.500-00:00'), 'UTC');
+    date1.addSecond();
+    expect(date1.getHours()).toEqual(10);
+    expect(date1.getMinutes()).toEqual(20);
+    expect(date1.getSeconds()).toEqual(31);
+    expect(date1.getMilliseconds()).toEqual(500);
+  });
+
+  test('subtractMinute from a minute boundary lands on the last second of the previous minute', () => {
+    const date1 = new CronDate(new Date('2024-03-10T07:15:00.000-00:00'), 'UTC');
+    date1.subtractMinute();
+    expect(date1.getHours()).toEqual(7);
+    expect(date1.getMinutes()).toEqual(14);
+    expect(date1.getSeconds()).toEqual(59);
+    expect(date1.getMilliseconds()).toEqual(0);
+  });
+
+  test('addMinute in a zone with a sub-minute offset lands on the correct wall-clock second', () => {
+    const date1 = new CronDate(new Date(0), 'Africa/Monrovia');
+    date1.addMinute();
+    expect(date1.getFullYear()).toEqual(1969);
+    expect(date1.getMonth()).toEqual(11);
+    expect(date1.getDate()).toEqual(31);
+    expect(date1.getHours()).toEqual(23);
+    expect(date1.getMinutes()).toEqual(16);
+    expect(date1.getSeconds()).toEqual(0);
+  });
+
+  test('addDay across an ambiguous fall-back midnight returns the later occurrence', () => {
+    const date1 = new CronDate(new Date('2024-11-02T16:00:00.000-00:00'), 'America/Havana');
+    date1.addDay();
+    expect(date1.toISOString()).toEqual('2024-11-03T05:00:00.000Z');
+    expect(date1.getUTCOffset()).toEqual(-300);
+    expect(date1.getFullYear()).toEqual(2024);
+    expect(date1.getMonth()).toEqual(10);
+    expect(date1.getDate()).toEqual(3);
+    expect(date1.getHours()).toEqual(0);
+    expect(date1.getMinutes()).toEqual(0);
+    expect(date1.getSeconds()).toEqual(0);
+  });
+
+  test('subtractDay from inside a repeated midnight window returns the previous calendar day', () => {
+    const date1 = new CronDate(new Date('2024-11-03T05:30:00.000-00:00'), 'America/Havana');
+    date1.subtractDay();
+    expect(date1.getFullYear()).toEqual(2024);
+    expect(date1.getMonth()).toEqual(10);
+    expect(date1.getDate()).toEqual(2);
+    expect(date1.getHours()).toEqual(23);
+    expect(date1.getMinutes()).toEqual(59);
+    expect(date1.getSeconds()).toEqual(59);
+  });
+
+  test('addMonth from December rolls into January of the next year', () => {
+    const date1 = new CronDate(new Date('2021-12-15T10:00:00.000-00:00'), 'UTC');
+    date1.addMonth();
+    expect(date1.getFullYear()).toEqual(2022);
+    expect(date1.getMonth()).toEqual(0);
+    expect(date1.getDate()).toEqual(1);
+    expect(date1.getHours()).toEqual(0);
+    expect(date1.getMinutes()).toEqual(0);
+    expect(date1.getSeconds()).toEqual(0);
+  });
+
+  test('addMonth in a year below 100 stays within that year', () => {
+    const raw = new Date(Date.UTC(1950, 2, 15, 10, 0, 0));
+    raw.setUTCFullYear(50, 2, 15);
+    const date1 = new CronDate(raw, 'UTC');
+    date1.addMonth();
+    expect(date1.getFullYear()).toEqual(50);
+    expect(date1.getMonth()).toEqual(3);
+    expect(date1.getDate()).toEqual(1);
+    expect(date1.getHours()).toEqual(0);
+    expect(date1.getMinutes()).toEqual(0);
+    expect(date1.getSeconds()).toEqual(0);
+  });
+
+  test('subtractMonth from the first day of a month lands on the last second of the previous month', () => {
+    const date1 = new CronDate(new Date('2021-03-01T00:00:00.000-00:00'), 'UTC');
+    date1.subtractMonth();
+    expect(date1.getFullYear()).toEqual(2021);
+    expect(date1.getMonth()).toEqual(1);
+    expect(date1.getDate()).toEqual(28);
+    expect(date1.getHours()).toEqual(23);
+    expect(date1.getMinutes()).toEqual(59);
+    expect(date1.getSeconds()).toEqual(59);
+    expect(date1.getMilliseconds()).toEqual(0);
+  });
+
+  test('subtractMonth from January of year zero lands in the previous negative year', () => {
+    const raw = new Date(Date.UTC(1900, 0, 15, 10, 0, 0));
+    raw.setUTCFullYear(0, 0, 15);
+    const date1 = new CronDate(raw, 'UTC');
+    date1.subtractMonth();
+    expect(date1.getFullYear()).toEqual(-1);
+    expect(date1.getMonth()).toEqual(11);
+    expect(date1.getDate()).toEqual(31);
+    expect(date1.getHours()).toEqual(23);
+    expect(date1.getMinutes()).toEqual(59);
+    expect(date1.getSeconds()).toEqual(59);
+  });
+
   test('addUnit should succeed', () => {
     const date1 = new CronDate(new Date('2020-11-30T01:01:01.000-00:00'), 'UTC');
     date1.addUnit(TimeUnit.Year);
