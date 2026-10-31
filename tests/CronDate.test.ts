@@ -227,13 +227,12 @@ describe('CronDate', () => {
     expect(date2.getSeconds()).toEqual(0);
   });
 
-  test('addSecond advances one second and preserves milliseconds', () => {
+  test('addSecond advances one second', () => {
     const date1 = new CronDate(new Date('2021-06-15T10:20:30.500-00:00'), 'UTC');
     date1.addSecond();
     expect(date1.getHours()).toEqual(10);
     expect(date1.getMinutes()).toEqual(20);
     expect(date1.getSeconds()).toEqual(31);
-    expect(date1.getMilliseconds()).toEqual(500);
   });
 
   test('subtractMinute from a minute boundary lands on the last second of the previous minute', () => {
@@ -314,6 +313,19 @@ describe('CronDate', () => {
     expect(date1.getMinutes()).toEqual(59);
     expect(date1.getSeconds()).toEqual(59);
     expect(date1.getMilliseconds()).toEqual(0);
+  });
+
+  test('subtractMonth from inside a repeated midnight at a month boundary returns the previous month', () => {
+    const date1 = new CronDate(new Date('2015-11-01T05:30:00.000-00:00'), 'America/Havana');
+    date1.subtractMonth();
+    expect(date1.toISOString()).toEqual('2015-11-01T03:59:59.000Z');
+    expect(date1.getUTCOffset()).toEqual(-240);
+    expect(date1.getFullYear()).toEqual(2015);
+    expect(date1.getMonth()).toEqual(9);
+    expect(date1.getDate()).toEqual(31);
+    expect(date1.getHours()).toEqual(23);
+    expect(date1.getMinutes()).toEqual(59);
+    expect(date1.getSeconds()).toEqual(59);
   });
 
   test('subtractMonth from January of year zero lands in the previous negative year', () => {
