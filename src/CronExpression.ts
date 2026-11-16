@@ -34,6 +34,7 @@ export class CronExpression {
   #options: CronExpressionOptions;
   readonly #tz?: string;
   readonly #initialDate: CronDate;
+  readonly #initialDateWasClamped: boolean;
   #currentDate: CronDate;
   #hasReturnedDate = false;
   readonly #startDate: CronDate | null;
@@ -56,12 +57,16 @@ export class CronExpression {
 
     // Without a currentDate or startDate this is the current time, which the range limits as well
     let initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
+    let wasClamped = false;
     if (this.#startDate && initialDate.getTime() < this.#startDate.getTime()) {
       initialDate = this.#startDate;
+      wasClamped = true;
     } else if (this.#endDate && initialDate.getTime() > this.#endDate.getTime()) {
       initialDate = this.#endDate;
+      wasClamped = true;
     }
 
+    this.#initialDateWasClamped = wasClamped;
     this.#initialDate = initialDate;
     this.#currentDate = this.#initialDate;
     this.#fields = fields;
@@ -554,11 +559,17 @@ export class CronExpression {
     const currentDate = new CronDate(this.#currentDate);
     const startTimestamp = currentDate.getTime();
 
-    // Inclusivity must not allow an outward step from the terminal range bound,
-    // including when the constructor clamped currentDate to that bound.
+    // An unclamped initial bound is inclusive. A clamped bound is only
+    // inclusive inward; a returned occurrence must not be emitted again.
+    const excludeBound =
+      this.#hasReturnedDate || (this.#initialDateWasClamped && this.#currentDate === this.#initialDate);
     if (
-      (!reverse && this.#endDate && startTimestamp >= this.#endDate.getTime()) ||
-      (reverse && this.#startDate && startTimestamp <= this.#startDate.getTime())
+      (!reverse &&
+        this.#endDate &&
+        (startTimestamp > this.#endDate.getTime() || (excludeBound && startTimestamp === this.#endDate.getTime()))) ||
+      (reverse &&
+        this.#startDate &&
+        (startTimestamp < this.#startDate.getTime() || (excludeBound && startTimestamp === this.#startDate.getTime())))
     ) {
       throw new Error(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
     }
