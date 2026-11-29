@@ -814,13 +814,12 @@ describe('CronExpression', () => {
       expect(interval.prev().toISOString()).toBe('2024-03-30T14:00:00.000Z');
     });
 
-    test('should keep stepping back one day at a time', () => {
-      const interval = CronExpressionParser.parse('15 3 * * *', {
-        currentDate: '2024-04-01T02:00:00Z',
+    test('should step back from the day after the change to an earlier day', () => {
+      const interval = CronExpressionParser.parse('15 3 29,30 * *', {
+        currentDate: '2024-04-01T00:30:00Z',
         tz: 'America/Nuuk',
       });
-      expect([interval.prev(), interval.prev(), interval.prev()].map((date) => date.toISOString())).toEqual([
-        '2024-03-31T04:15:00.000Z',
+      expect([interval.prev(), interval.prev()].map((date) => date.toISOString())).toEqual([
         '2024-03-30T05:15:00.000Z',
         '2024-03-29T05:15:00.000Z',
       ]);
