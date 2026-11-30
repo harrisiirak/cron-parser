@@ -820,6 +820,29 @@ describe('CronExpression', () => {
     });
   });
 
+  describe('DST handling - America/Nuuk (prev() across a change late in the evening)', () => {
+    // On 2024-03-30 the clock jumps from 23:00 (-02:00) to 00:00 (-01:00) on 31 March.
+    test.each([
+      ['0 12 30 * *', '2024-04-01T00:30:00Z'],
+      ['0 12 * * 6', '2024-04-01T00:30:00Z'],
+      ['0 12 29,30 * *', '2024-04-01T00:10:00Z'],
+    ])('should find the run on 30 March for %s', (expression, currentDate) => {
+      const interval = CronExpressionParser.parse(expression, { currentDate, tz: 'America/Nuuk' });
+      expect(interval.prev().toISOString()).toBe('2024-03-30T14:00:00.000Z');
+    });
+
+    test('should step back from the day after the change to an earlier day', () => {
+      const interval = CronExpressionParser.parse('15 3 29,30 * *', {
+        currentDate: '2024-04-01T00:30:00Z',
+        tz: 'America/Nuuk',
+      });
+      expect([interval.prev(), interval.prev()].map((date) => date.toISOString())).toEqual([
+        '2024-03-30T05:15:00.000Z',
+        '2024-03-29T05:15:00.000Z',
+      ]);
+    });
+  });
+
   describe('DST handling - America/Havana (fall-back at midnight)', () => {
     test('should keep the first copy of a time repeated by a midnight fall-back', () => {
       const interval = CronExpressionParser.parse('30 0 * * *', {
