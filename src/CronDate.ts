@@ -136,7 +136,8 @@ export class CronDate {
    */
   addDay(): void {
     // Start from midnight so the offset comes from the current day. A late wall-clock time can fall in a DST gap on the next day and roll into the day after.
-    this.#date = this.#date.startOf('day').plus({ days: 1 }).startOf('day');
+    const next = this.#date.startOf('day').plus({ days: 1 });
+    this.#date = next.hour === 0 && next.minute === 0 ? next : next.startOf('day');
   }
 
   /**
