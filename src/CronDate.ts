@@ -177,9 +177,11 @@ export class CronDate {
   /**
    * Subtracts one day from the current CronDate.
    * If the day is 1, it will subtract one month instead.
+   * Steps back from the start of the current day, so a DST gap late on the previous day
+   * cannot roll the result forward into the current day again.
    */
   subtractDay(): void {
-    this.#date = this.#date.minus({ days: 1 }).endOf('day').startOf('second');
+    this.#date = this.#date.startOf('day').minus({ seconds: 1 });
   }
 
   /**
