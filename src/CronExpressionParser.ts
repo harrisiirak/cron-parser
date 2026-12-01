@@ -429,6 +429,10 @@ export class CronExpressionParser {
       return String(CronExpressionParser.#hashedValue(randomValue, min, max));
     }
 
+    if (field === CronUnit.DayOfWeek) {
+      return [...new Set(values.map((value) => value % 7))].join(',');
+    }
+
     return values.join(',');
   }
 
