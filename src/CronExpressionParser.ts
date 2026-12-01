@@ -209,7 +209,7 @@ export class CronExpressionParser {
    * @param {CronConstraints} constraints - The constraints for the field.
    * @param {PRNG} rand - The random number generator to use.
    * @param {boolean} strict - If true, will throw an error on an unusable hashed range or step.
-   * @param {number} [hashedMax] - Optional upper bound for a plain hashed value, defaulting to `constraints.max`.
+   * @param {number} [hashedMax] - Optional upper bound for a hashed value, defaulting to `constraints.max`.
    * @private
    * @returns {(number | string)[]} The parsed field.
    */
@@ -274,7 +274,7 @@ export class CronExpressionParser {
    * @param {PRNG} rand - The random number generator to use.
    * @param {CronUnit} field - The field being parsed, used when reporting an unusable range or step.
    * @param {boolean} strict - If true, will throw an error on an unusable hashed range or step.
-   * @param {number} [hashedMax] - Optional upper bound for a plain hashed value, defaulting to `constraints.max`.
+   * @param {number} [hashedMax] - Optional upper bound for a hashed value, defaulting to `constraints.max`.
    * @private
    */
   static #parseHashed(
@@ -286,6 +286,7 @@ export class CronExpressionParser {
     hashedMax?: number,
   ): string {
     const randomValue = rand();
+    const maxValue = hashedMax ?? constraints.max;
     let count = 0;
     return value.replace(/H(?:\((\d+)-(\d+)\))?(?:\/(\d+))?/g, (_, min, max, step) => {
       // H(range)/step
@@ -298,7 +299,7 @@ export class CronExpressionParser {
           throw new Error(`Invalid step: ${stepNum}, must be positive`);
         }
 
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict, maxValue);
         count += Math.ceil((range.max - range.min + 1) / stepNum);
         CronExpressionParser.#assertMaxFieldValues(field, count);
         return CronExpressionParser.#hashedStep(randomValue, range.min, range.max, stepNum, field, strict);
@@ -308,7 +309,7 @@ export class CronExpressionParser {
         const minNum = parseInt(min, 10);
         const maxNum = parseInt(max, 10);
 
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict, maxValue);
         return String(CronExpressionParser.#hashedValue(randomValue, range.min, range.max));
       }
       // H/step
@@ -320,13 +321,13 @@ export class CronExpressionParser {
           throw new Error(`Invalid step: ${stepNum}, must be positive`);
         }
 
-        count += Math.ceil((constraints.max - constraints.min + 1) / stepNum);
+        count += Math.ceil((maxValue - constraints.min + 1) / stepNum);
         CronExpressionParser.#assertMaxFieldValues(field, count);
-        return CronExpressionParser.#hashedStep(randomValue, constraints.min, constraints.max, stepNum, field, strict);
+        return CronExpressionParser.#hashedStep(randomValue, constraints.min, maxValue, stepNum, field, strict);
       }
       // H
       else {
-        return String(CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max));
+        return String(CronExpressionParser.#hashedValue(randomValue, constraints.min, maxValue));
       }
     });
   }
@@ -361,6 +362,7 @@ export class CronExpressionParser {
    * @param {CronConstraints} constraints - The constraints for the field.
    * @param {CronUnit} field - The field being parsed, used when reporting an unusable range.
    * @param {boolean} strict - If true, will throw an error on a range outside the constraints.
+   * @param {number} [hashedMax] - Optional upper bound, such as the month-aware maximum for day of month.
    * @private
    */
   static #hashedRange(
@@ -369,6 +371,7 @@ export class CronExpressionParser {
     constraints: CronConstraints,
     field: CronUnit,
     strict: boolean,
+    hashedMax: number = constraints.max,
   ): { min: number; max: number } {
     if (min > max) {
       throw new Error(`Invalid range: ${min}-${max}, min > max`);
@@ -380,7 +383,7 @@ export class CronExpressionParser {
     }
 
     const rangeMin = Math.max(min, constraints.min);
-    const rangeMax = Math.min(max, constraints.max);
+    const rangeMax = Math.min(max, constraints.max, hashedMax);
     if (rangeMin > rangeMax) {
       throw new Error(
         `Invalid range: ${min}-${max}, no usable value in the ${CronExpressionParser.#fieldName(field)} field`,
