@@ -2750,6 +2750,52 @@ describe('CronExpressionParser', () => {
         expect(parsed.fields.dayOfMonth.values).toEqual([12]);
         expect(parsed.stringify()).toBe('0 0 12 * *');
       });
+
+      test('bounds H(range) in dayOfMonth to the days the month has', () => {
+        for (let i = 0; i < 400; i++) {
+          const options = { hashSeed: `job-${i}` };
+          const februaryDays = CronExpressionParser.parse('0 0 0 H(1-31) 2 *', options).fields.dayOfMonth
+            .values as number[];
+          const aprilDays = CronExpressionParser.parse('0 0 0 H(1-31) 4 *', options).fields.dayOfMonth
+            .values as number[];
+
+          expect(februaryDays).toHaveLength(1);
+          expect(februaryDays[0]).toBeGreaterThanOrEqual(1);
+          expect(februaryDays[0]).toBeLessThanOrEqual(28);
+          expect(aprilDays).toHaveLength(1);
+          expect(aprilDays[0]).toBeGreaterThanOrEqual(1);
+          expect(aprilDays[0]).toBeLessThanOrEqual(30);
+        }
+
+        for (let i = 0; i < 400; i++) {
+          const options = { hashSeed: `job-${i}` };
+
+          expect(CronExpressionParser.parse('0 0 0 H(1-31) 2 *', options).stringify(true)).toBe(
+            CronExpressionParser.parse('0 0 0 H(1-28) 2 *', options).stringify(true),
+          );
+          expect(CronExpressionParser.parse('0 0 0 H(1-31) 4 *', options).stringify(true)).toBe(
+            CronExpressionParser.parse('0 0 0 H(1-30) 4 *', options).stringify(true),
+          );
+        }
+
+        expect(() => CronExpressionParser.parse('0 0 0 H(29-31) 2 *', { hashSeed: 'job-0' })).toThrow(
+          'Invalid range: 29-31, no usable value in the dayOfMonth field',
+        );
+      });
+
+      test('bounds hashed dayOfMonth steps to the days the month has', () => {
+        for (let i = 0; i < 400; i++) {
+          const options = { hashSeed: `job-${i}` };
+
+          for (const expression of ['0 0 0 H(1-31)/31 2 *', '0 0 0 H/31 2 *']) {
+            const days = CronExpressionParser.parse(expression, options).fields.dayOfMonth.values as number[];
+
+            expect(days).toHaveLength(1);
+            expect(days[0]).toBeGreaterThanOrEqual(1);
+            expect(days[0]).toBeLessThanOrEqual(28);
+          }
+        }
+      });
     });
   });
 });
