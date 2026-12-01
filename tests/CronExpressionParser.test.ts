@@ -2503,6 +2503,16 @@ describe('CronExpressionParser', () => {
       test('throws error for invalid step in H(range)/step pattern', () => {
         expect(() => CronExpressionParser.parse('H(1-10)/0 * * * *')).toThrow('Invalid step: 0, must be positive');
       });
+
+      test('does not duplicate the Sunday alias for a full-range H step in the day of week field', () => {
+        const options = { hashSeed: 'F00D' };
+
+        for (const expression of ['0 0 0 * * H/1', '0 0 0 * * H(0-7)/1']) {
+          const interval = CronExpressionParser.parse(expression, options);
+          expect(interval.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
+          expect(interval.stringify(true)).toBe('0 0 0 * * 0-6');
+        }
+      });
     });
 
     describe('a hashed range or step the field cannot satisfy', () => {
