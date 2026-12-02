@@ -137,9 +137,7 @@ export class CronExpression {
   }
 
   /**
-   * Sets the first allowed minute after an hour step, unless the date is already past it. A sub-hour DST
-   * transition can land part-way through the hour, and going back to the first minute would skip occurrences.
-   * Stepping backwards always lands on :59, so only the forward direction can be past it.
+   * Sets the first allowed minute after an hour step, unless the date is already past it.
    *
    * @param {CronDate} currentDate - Mutable date being iterated
    * @param {boolean} reverse - When true, iterating backwards
@@ -530,10 +528,7 @@ export class CronExpression {
   }
 
   /**
-   * Checks whether a forward match is a second pass through wall-clock time that a fall-back repeated. With a
-   * fixed hour such a match is skipped, so the occurrence runs once, on the first pass. The repeat has a lower
-   * UTC offset than the previous occurrence and a wall-clock time that is not after it. Going backward, the
-   * later pass is skipped in `#matchHour()` and `#moveToNextMinute()`.
+   * Checks whether a forward match is a second pass through wall-clock time that a fall-back repeated.
    *
    * @param {CronDate} candidate - Matching date found by the forward search
    * @param {number} previousTimestamp - Timestamp the search started from
@@ -600,7 +595,6 @@ export class CronExpression {
         continue;
       }
       if (!reverse && this.#isRepeatedPass(currentDate, startTimestamp, startOffset)) {
-        // A whole minute at a time: DST changes start and end on a whole minute, so the rest of this minute repeats too
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Minute, this.#fields.hour.values.length);
         continue;
       }

@@ -2357,10 +2357,8 @@ describe('CronExpressionParser', () => {
       });
     });
 
-    // Australia/Lord_Howe falls back by 30 minutes on 2024-04-07: 02:00 LHDT (UTC+11:00) becomes
-    // 01:30 LHST (UTC+10:30), so 01:30-02:00 happens twice and there is no second 01:00. An hour
-    // step from 01:xx therefore cannot round down to a later instant than the one it started on.
     describe('transitions shorter than one hour', () => {
+      // Australia/Lord_Howe: 02:00 LHDT (UTC+11:00) becomes 01:30 LHST (UTC+10:30) on 2024-04-07, at 15:00Z.
       const lordHowe = (currentDate: string): CronExpressionOptions => ({
         currentDate: new Date(currentDate),
         tz: 'Australia/Lord_Howe',
@@ -2397,8 +2395,6 @@ describe('CronExpressionParser', () => {
           '2024-04-06T16:30:00.000Z', // 03:00 LHST
         ]);
 
-        // 14:10Z is 01:10 LHDT. Adding an hour lands on 01:40 LHST, which rounds down to 14:00Z,
-        // before the date it started from.
         const midHour = CronExpressionParser.parse('0 * * * *', lordHowe('2024-04-06T14:10:00.000Z'));
 
         expect(midHour.take(2).map((date) => date.toISOString())).toEqual([
@@ -2429,7 +2425,6 @@ describe('CronExpressionParser', () => {
       });
 
       test('fires a fixed hour once when the repeated stretch starts mid-hour', () => {
-        // Pacific/Chatham falls back from 03:45 to 02:45 on 2024-04-07, so 02:45-03:45 repeats.
         const chatham = (expression: string) =>
           CronExpressionParser.parse(expression, {
             currentDate: new Date('2024-04-06T12:00:00.000Z'),
@@ -2456,7 +2451,6 @@ describe('CronExpressionParser', () => {
       });
 
       test('steps back to the first pass of a repeated stretch that starts mid-hour', () => {
-        // Pacific/Chatham falls back from 03:45 to 02:45 on 2024-04-07 (14:00Z), so 02:45-03:45 repeats.
         const previous = (expression: string) => {
           const interval = CronExpressionParser.parse(expression, {
             currentDate: new Date('2024-04-06T16:00:00.000Z'),
@@ -2528,7 +2522,6 @@ describe('CronExpressionParser', () => {
       });
 
       test('skips the repeated pass of a fixed hour when the expression fires every second', () => {
-        // America/New_York goes from 02:00 EDT back to 01:00 EST on 2024-11-03, at 06:00Z.
         const forward = CronExpressionParser.parse('* * 1 * * *', {
           currentDate: new Date('2024-11-03T05:59:58.000Z'),
           tz: 'America/New_York',
@@ -2583,8 +2576,6 @@ describe('CronExpressionParser', () => {
       });
 
       test('finds the nearest hour boundary when the repeated stretch starts mid-hour', () => {
-        // Pacific/Chatham falls back from 03:45 to 02:45 on 2024-04-07, so 02:45-03:45 repeats and
-        // 03:00 is passed twice: first at UTC+13:45, then at UTC+12:45.
         const interval = CronExpressionParser.parse('0 * * * *', {
           currentDate: new Date('2024-04-06T13:00:00.000Z'), // 02:45 CHADT
           tz: 'Pacific/Chatham',

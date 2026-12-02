@@ -74,7 +74,6 @@ describe('CronDate', () => {
   });
 
   // Australia/Lord_Howe: 02:00 LHDT (UTC+11:00) becomes 01:30 LHST (UTC+10:30) on 2024-04-07, at 15:00Z.
-  // Rounding plus(1h) down to the start of the hour would go backwards from anywhere in 01:00-01:30.
   test.each([
     ['at the top of the hour', '2024-04-06T14:00:00.000Z'],
     ['with seconds in the minute', '2024-04-06T14:10:30.000Z'],
