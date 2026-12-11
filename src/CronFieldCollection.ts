@@ -391,8 +391,8 @@ export class CronFieldCollection {
     let values = field.values;
     if (field instanceof CronDayOfWeek) {
       max = 6;
-      const dayOfWeek = this.#dayOfWeek.values;
-      values = dayOfWeek[dayOfWeek.length - 1] === 7 ? dayOfWeek.slice(0, -1) : dayOfWeek;
+      // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
+      values = this.#dayOfWeek.values.filter((value) => value !== 7);
     }
     if (field instanceof CronDayOfMonth) {
       max = this.#month.values.length === 1 ? CronMonth.daysInMonth[this.#month.values[0] - 1] : field.max;
