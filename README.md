@@ -378,7 +378,7 @@ const interval = CronExpressionParser.parse('H(0-10) * * * *');
 // The random offset is constrained to be less than the step value.
 const interval = CronExpressionParser.parse('H(0-29)/5 * * * *');
 
-// At every minute of the third <randomized> day of the month
+// At every minute of the third <randomized> day-of-week of the month (e.g. the third Tuesday).
 const interval = CronExpressionParser.parse('* * * * H#3');
 ```
 
@@ -408,12 +408,12 @@ const options = {
 
 const interval = CronExpressionParser.parse('H * * * H', options);
 
-console.log(interval.stringify()); // "12 * * * 4"
+console.log(interval.stringify()); // "23 * * * 0"
 
 const otherInterval = CronExpressionParser.parse('H * * * H', options);
 
 // Using the same seed will always return the same jitter
-console.log(otherInterval.stringify()); // "12 * * * 4"
+console.log(otherInterval.stringify()); // "23 * * * 0"
 ```
 
 ## Contributing
