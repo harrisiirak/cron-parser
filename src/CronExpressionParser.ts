@@ -287,48 +287,57 @@ export class CronExpressionParser {
   ): string {
     const randomValue = rand();
     let count = 0;
-    return value.replace(/H(?:\((\d+)-(\d+)\))?(?:\/(\d+))?/g, (_, min, max, step) => {
-      // H(range)/step
-      if (min && max && step) {
-        const minNum = parseInt(min, 10);
-        const maxNum = parseInt(max, 10);
-        const stepNum = parseInt(step, 10);
+    // Only a whole list item (optionally with a range and/or step) stands for a hashed value
+    const parsed = value.replace(
+      /(^|,)H(?:\((\d+)-(\d+)\))?(?:\/(\d+))?(?=,|$)/g,
+      (_, separator: string, min, max, step) => {
+        // H(range)/step
+        if (min && max && step) {
+          const minNum = parseInt(min, 10);
+          const maxNum = parseInt(max, 10);
+          const stepNum = parseInt(step, 10);
 
-        if (stepNum <= 0) {
-          throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          if (stepNum <= 0) {
+            throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          }
+
+          const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+          count += Math.ceil((range.max - range.min + 1) / stepNum);
+          CronExpressionParser.#assertMaxFieldValues(field, count);
+          return `${separator}${CronExpressionParser.#hashedStep(randomValue, range.min, range.max, stepNum, field, strict)}`;
         }
+        // H(range)
+        else if (min && max) {
+          const minNum = parseInt(min, 10);
+          const maxNum = parseInt(max, 10);
 
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
-        count += Math.ceil((range.max - range.min + 1) / stepNum);
-        CronExpressionParser.#assertMaxFieldValues(field, count);
-        return CronExpressionParser.#hashedStep(randomValue, range.min, range.max, stepNum, field, strict);
-      }
-      // H(range)
-      else if (min && max) {
-        const minNum = parseInt(min, 10);
-        const maxNum = parseInt(max, 10);
-
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
-        return String(CronExpressionParser.#hashedValue(randomValue, range.min, range.max));
-      }
-      // H/step
-      else if (step) {
-        const stepNum = parseInt(step, 10);
-
-        // Validate step
-        if (stepNum <= 0) {
-          throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, range.min, range.max)}`;
         }
+        // H/step
+        else if (step) {
+          const stepNum = parseInt(step, 10);
 
-        count += Math.ceil((constraints.max - constraints.min + 1) / stepNum);
-        CronExpressionParser.#assertMaxFieldValues(field, count);
-        return CronExpressionParser.#hashedStep(randomValue, constraints.min, constraints.max, stepNum, field, strict);
-      }
-      // H
-      else {
-        return String(CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max));
-      }
-    });
+          // Validate step
+          if (stepNum <= 0) {
+            throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          }
+
+          count += Math.ceil((constraints.max - constraints.min + 1) / stepNum);
+          CronExpressionParser.#assertMaxFieldValues(field, count);
+          return `${separator}${CronExpressionParser.#hashedStep(randomValue, constraints.min, constraints.max, stepNum, field, strict)}`;
+        }
+        // H
+        else {
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max)}`;
+        }
+      },
+    );
+    // Any H left unexpanded was part of another token, such as 0H or HL
+    if (/H/.test(parsed)) {
+      throw new Error(`Invalid hashed value, got value: ${value}`);
+    }
+    return parsed;
   }
 
   /**
