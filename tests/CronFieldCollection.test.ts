@@ -71,8 +71,9 @@ describe('CronFieldCollection', () => {
         dayOfWeek: new CronDayOfWeek(<DayOfWeekRange[]>expected.dayOfWeek.values),
       });
 
-      expect(cronFields.stringify()).toEqual('0,30 9-17/2 1,15 */2 1-5');
+      expect(cronFields.stringify()).toEqual('* 0,30 9-17/2 1,15 */2 1-5');
       expect(cronFields.stringify(true)).toEqual('* 0,30 9-17/2 1,15 */2 1-5');
+      expect(cronFields.stringify(false)).toEqual('0,30 9-17/2 1,15 */2 1-5');
       expect(cronFields.serialize()).toEqual(expected);
     });
 
