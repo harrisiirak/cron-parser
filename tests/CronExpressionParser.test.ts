@@ -2359,7 +2359,7 @@ describe('CronExpressionParser', () => {
 
     test.each(['1L', '5L', '15L', '31L'])('rejects %s in the day of month field', (value) => {
       expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow(
-        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars L`,
+        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars LLW`,
       );
     });
 
@@ -2444,6 +2444,58 @@ describe('CronExpressionParser', () => {
       expect(interval.next().getDate()).toBe(7);
       expect(interval.next().getDate()).toBe(8);
       expect(interval.next().getDate()).toBe(28);
+    });
+
+    test('parses cron with last weekday of the month (LW)', () => {
+      const options = {
+        currentDate: new Date(2014, 0, 1),
+        endDate: new Date(2014, 10, 1),
+      };
+
+      const interval = CronExpressionParser.parse('0 0 LW * *', options);
+      expect(interval.fields.dayOfMonth.values).toEqual(['LW']);
+      // Jan 31 Fri, Feb 28 Fri, Mar 31 Mon, Apr 30 Wed, May 30 Fri (31st is Sat),
+      // Jun 30 Mon, Jul 31 Thu, Aug 29 Fri (31st is Sun), Sep 30 Tue, Oct 31 Fri
+      expect(interval.next().getDate()).toBe(31);
+      expect(interval.next().getDate()).toBe(28);
+      expect(interval.next().getDate()).toBe(31);
+      expect(interval.next().getDate()).toBe(30);
+      expect(interval.next().getDate()).toBe(30);
+      expect(interval.next().getDate()).toBe(30);
+      expect(interval.next().getDate()).toBe(31);
+      expect(interval.next().getDate()).toBe(29);
+      expect(interval.next().getDate()).toBe(30);
+      expect(interval.next().getDate()).toBe(31);
+    });
+
+    test('LW does not also match the last day of the month', () => {
+      const options = {
+        currentDate: new Date(2014, 4, 30, 12),
+        endDate: new Date(2014, 6, 1),
+      };
+
+      // May 31 2014 is a Saturday, so the next LW is Jun 30, not May 31
+      const interval = CronExpressionParser.parse('0 0 LW * *', options);
+      const date = interval.next();
+      expect(date.getDate()).toBe(30);
+      expect(date.getMonth()).toBe(5);
+    });
+
+    test('parses cron with LW combined with other days and stringifies it back', () => {
+      const options = {
+        currentDate: new Date(2014, 3, 30),
+        endDate: new Date(2014, 5, 1),
+      };
+
+      const interval = CronExpressionParser.parse('0 0 1,LW * *', options);
+      expect(interval.next().getDate()).toBe(1);
+      expect(interval.next().getDate()).toBe(30);
+      expect(interval.stringify()).toBe('0 0 1,LW * *');
+      expect(CronExpressionParser.parse('0 0 LW * *').stringify()).toBe('0 0 LW * *');
+    });
+
+    test.each(['W', '15W', 'WL', 'LW/2'])('rejects %s in the day of month field', (value) => {
+      expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow();
     });
 
     test('parses expression that runs on both last monday and friday of the month', () => {

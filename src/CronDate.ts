@@ -620,6 +620,36 @@ export class CronDate {
   }
 
   /**
+   * Returns true if the day is the last business day (Monday to Friday) of
+   * the month, as matched by the `LW` day-of-month value.
+   * @returns {boolean}
+   */
+  isLastBusinessDayOfMonth(): boolean {
+    const weekday = this.getDay();
+    if (weekday === 0 || weekday === 6) {
+      return false;
+    }
+
+    const { day, month } = this.#date;
+    let lastDay: number;
+    if (month === 2) {
+      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(this.#date.year) ? 0 : 1);
+    } else {
+      lastDay = DAYS_IN_MONTH[month - 1];
+    }
+
+    // Every remaining day of the month after this one must be a weekend day
+    for (let offset = 1; day + offset <= lastDay; offset++) {
+      const remainingWeekday = (weekday + offset) % 7;
+      if (remainingWeekday !== 0 && remainingWeekday !== 6) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * Primarily for internal use.
    * @param {DateMathOp} op - The operation to perform.
    * @param {TimeUnit} unit - The unit of time to use.
