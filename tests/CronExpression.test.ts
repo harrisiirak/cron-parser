@@ -428,13 +428,36 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
-    test('stringify cron expression all stars with seconds (discard seconds)', () => {
-      const expected = '* * * * *';
+    test('stringify cron expression all stars with seconds (keep seconds by default)', () => {
       const interval = CronExpressionParser.parse('* * * * * *', {});
       let str = interval.stringify();
-      expect(str).toEqual(expected);
+      expect(str).toEqual('* * * * * *');
       str = CronExpression.fieldsToExpression(interval.fields).stringify();
-      expect(str).toEqual(expected);
+      expect(str).toEqual('* * * * * *');
+      // Seconds are only discarded when explicitly requested.
+      expect(interval.stringify(false)).toEqual('* * * * *');
+    });
+
+    // https://github.com/harrisiirak/cron-parser/issues/493
+    test('stringify keeps a non-default seconds field by default', () => {
+      const options = { currentDate: new Date('2026-12-03T00:00:00Z'), tz: 'UTC' };
+      for (const expression of ['30 0 0 * * *', '*/15 * * * * *', '0,30 9 * * * *']) {
+        const interval = CronExpressionParser.parse(expression, options);
+        const str = interval.stringify();
+        expect(str).toEqual(expression);
+        // Re-parsing the output must yield the same schedule.
+        const reparsed = CronExpressionParser.parse(str, options);
+        expect(reparsed.take(5).map((date) => date.toISOString())).toEqual(
+          interval.take(5).map((date) => date.toISOString()),
+        );
+      }
+      // A seconds field of exactly [0] is the five-field default, so it is
+      // omitted and the schedule is unchanged.
+      expect(CronExpressionParser.parse('0 0 0 * * *').stringify()).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('0 7 * * 1-5').stringify()).toEqual('0 7 * * 1-5');
+      // Explicit arguments keep their previous meaning.
+      expect(CronExpressionParser.parse('30 0 0 * * *').stringify(false)).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('0 7 * * 1-5').stringify(true)).toEqual('0 0 7 * * 1-5');
     });
 
     test('stringify cron expression', () => {
@@ -651,8 +674,8 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
-    test('stringify from fields out of order (discard seconds)', () => {
-      const expected = '1 1 1 1 1';
+    test('stringify from fields out of order', () => {
+      const expected = '1-5 1 1 1 1 1';
       const str = CronExpression.fieldsToExpression(
         new CronFieldCollection({
           second: new CronSecond([5, 2, 1, 4, 3]),
