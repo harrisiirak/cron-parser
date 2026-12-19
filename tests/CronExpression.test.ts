@@ -458,6 +458,8 @@ describe('CronExpression', () => {
       // Explicit arguments keep their previous meaning.
       expect(CronExpressionParser.parse('30 0 0 * * *').stringify(false)).toEqual('0 0 * * *');
       expect(CronExpressionParser.parse('0 7 * * 1-5').stringify(true)).toEqual('0 0 7 * * 1-5');
+      // `null` from JavaScript callers is an explicit falsy value, not an omission.
+      expect(CronExpressionParser.parse('30 0 0 * * *').stringify(null as unknown as boolean)).toEqual('0 0 * * *');
     });
 
     test('stringify cron expression', () => {

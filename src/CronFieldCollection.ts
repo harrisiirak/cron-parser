@@ -426,7 +426,9 @@ export class CronFieldCollection {
    */
   stringify(includeSeconds?: boolean): string {
     const seconds = this.#second.values;
-    const include = includeSeconds ?? !(seconds.length === 1 && seconds[0] === 0);
+    // Only an omitted argument gets the default; an explicit falsy value
+    // (including `null` from JavaScript callers) still discards seconds.
+    const include = includeSeconds === undefined ? !(seconds.length === 1 && seconds[0] === 0) : includeSeconds;
     const arr = [];
     if (include) {
       arr.push(this.stringifyField(this.#second)); // second
