@@ -2494,6 +2494,37 @@ describe('CronExpressionParser', () => {
       expect(CronExpressionParser.parse('0 0 LW * *').stringify()).toBe('0 0 LW * *');
     });
 
+    test('LW in February of leap and non-leap years', () => {
+      // 2024-02-29 is a Thursday, so it is the last weekday.
+      const leap = CronExpressionParser.parse('0 0 LW 2 *', {
+        currentDate: new Date(2024, 1, 1),
+      });
+      expect(leap.next().getDate()).toBe(29);
+      // 2020-02-29 is a Saturday, so the last weekday is Friday the 28th.
+      const leapWeekend = CronExpressionParser.parse('0 0 LW 2 *', {
+        currentDate: new Date(2020, 1, 1),
+      });
+      expect(leapWeekend.next().getDate()).toBe(28);
+    });
+
+    test('LW works with prev() and combined with L', () => {
+      const interval = CronExpressionParser.parse('0 0 LW * *', {
+        currentDate: new Date(2014, 5, 15),
+      });
+      // May 2014: the 31st is a Saturday, so the last weekday is Fri 30th.
+      const prev = interval.prev();
+      expect(prev.getDate()).toBe(30);
+      expect(prev.getMonth()).toBe(4);
+
+      const combined = CronExpressionParser.parse('0 0 L,LW * *', {
+        currentDate: new Date(2014, 4, 1),
+        endDate: new Date(2014, 5, 1),
+      });
+      expect(combined.next().getDate()).toBe(30);
+      expect(combined.next().getDate()).toBe(31);
+      expect(combined.stringify()).toBe('0 0 L,LW * *');
+    });
+
     test.each(['W', '15W', 'WL', 'LW/2'])('rejects %s in the day of month field', (value) => {
       expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow();
     });
