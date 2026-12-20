@@ -31,6 +31,7 @@ export type CronFieldOptions = {
  */
 export abstract class CronField {
   readonly #hasLastChar: boolean = false;
+  readonly #hasLastWeekdayChar: boolean = false;
   readonly #hasQuestionMarkChar: boolean = false;
 
   readonly #wildcard: boolean = false;
@@ -108,6 +109,7 @@ export abstract class CronField {
     this.#values = [...values].sort(CronField.sorter);
     this.#wildcard = this.options.wildcard !== undefined ? this.options.wildcard : this.#isWildcardValue();
     this.#hasLastChar = this.options.rawValue.replace(/LW/g, '').includes('L') || values.includes('L');
+    this.#hasLastWeekdayChar = values.includes('LW');
     this.#hasQuestionMarkChar = this.options.rawValue.includes('?') || values.includes('?');
   }
 
@@ -144,6 +146,14 @@ export abstract class CronField {
    */
   get hasLastChar(): boolean {
     return this.#hasLastChar;
+  }
+
+  /**
+   * Indicates whether this field has a "last weekday" character.
+   * @returns {boolean}
+   */
+  get hasLastWeekdayChar(): boolean {
+    return this.#hasLastWeekdayChar;
   }
 
   /**
@@ -237,7 +247,7 @@ export abstract class CronField {
    */
   validate(): void {
     let badValue: number | string | undefined;
-    const charsString = this.chars.length > 0 ? ` or chars ${this.chars.join('')}` : '';
+    const charsString = this.chars.length > 0 ? ` or chars ${this.chars.join(', ')}` : '';
 
     const field = this.constructor as typeof CronField;
     const rangeTest = (value: number | string) => {

@@ -402,7 +402,7 @@ export class CronExpression {
     const matchedDOM =
       CronExpression.#matchSchedule(currentDate.getDate(), this.#fields.dayOfMonth.values) ||
       (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth()) ||
-      (this.#fields.dayOfMonth.values.includes('LW') && currentDate.isLastBusinessDayOfMonth());
+      (this.#fields.dayOfMonth.hasLastWeekdayChar && currentDate.isLastBusinessDayOfMonth());
     const nthDay = this.#fields.dayOfWeek.nthDay;
     const matchedDOW =
       (CronExpression.#matchSchedule(currentDate.getDay(), this.#fields.dayOfWeek.values) &&

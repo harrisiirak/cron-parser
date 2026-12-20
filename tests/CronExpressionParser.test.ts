@@ -2359,7 +2359,7 @@ describe('CronExpressionParser', () => {
 
     test.each(['1L', '5L', '15L', '31L'])('rejects %s in the day of month field', (value) => {
       expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow(
-        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars LLW`,
+        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars L, LW`,
       );
     });
 
