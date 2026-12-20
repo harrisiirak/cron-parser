@@ -2483,6 +2483,14 @@ describe('CronExpressionParser', () => {
   });
 
   describe('test expressions using hashed extension syntax', () => {
+    test('an empty hash seed gives the same schedule on repeated parses', () => {
+      const schedules = Array.from({ length: 10 }, () =>
+        CronExpressionParser.parse('H H H * * *', { hashSeed: '' }).stringify(true),
+      );
+
+      expect(new Set(schedules).size).toBe(1);
+    });
+
     describe('pattern validation', () => {
       // Test invalid step value for H/step pattern
       test('throws error for invalid step in H/step pattern', () => {
