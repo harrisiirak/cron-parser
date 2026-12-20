@@ -571,6 +571,15 @@ describe('CronDate', () => {
       expect(new CronDate(NaN, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
     });
 
+    test('a zone named like the system zone keeps the system zone', () => {
+      jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
+      expect(new CronDate(undefined, 'UTC').toJSON()).toBe('2024-01-01T00:00:00.000+00:00');
+    });
+
+    test('a copy of a system zone date keeps the system zone when tz names it', () => {
+      expect(new CronDate(new CronDate(0), 'UTC').toJSON()).toBe('1970-01-01T00:00:00.000+00:00');
+    });
+
     test('a copy with a zone keeps the instant and changes the zone', () => {
       expect(new CronDate(new CronDate(0, 'UTC'), 'Europe/Tallinn').toJSON()).toBe('1970-01-01T03:00:00.000+03:00');
     });
@@ -629,6 +638,12 @@ describe('CronDate', () => {
 
     test('setting the weekday to 0 gives the Sunday before the ISO week', () => {
       const d = new CronDate('2024-03-13T00:00:00Z', 'UTC');
+      d.setDay(0);
+      expect(d.toJSON()).toBe('2024-03-10T00:00:00.000Z');
+    });
+
+    test('setting the weekday to 0 on a Sunday gives the Sunday before the ISO week', () => {
+      const d = new CronDate('2024-03-17T00:00:00Z', 'UTC');
       d.setDay(0);
       expect(d.toJSON()).toBe('2024-03-10T00:00:00.000Z');
     });

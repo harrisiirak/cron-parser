@@ -66,10 +66,10 @@ export class CronDate {
 
     // 0 is the Unix epoch, not a missing timestamp
     if (!timestamp && timestamp !== 0) {
-      zone = tz ? getZone(tz) : getZone();
+      zone = CronDate.#zoneFor(tz, getZone()!);
       instant = Date.now();
     } else if (timestamp instanceof CronDate) {
-      zone = tz ? getZone(tz) : timestamp.#zone;
+      zone = CronDate.#zoneFor(tz, timestamp.#zone);
       instant = timestamp.#timestamp;
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
@@ -103,6 +103,26 @@ export class CronDate {
       return timestamp;
     }
     return parseDate(timestamp, zone) ?? NaN;
+  }
+
+  /**
+   * The zone a missing timestamp or a copy is shown in. An empty tz keeps the base zone. A tz spelled
+   * like the system zone keeps a system base zone, as the baseline did: the baseline compared zone names
+   * and kept the zone when they matched. Under a host zone named UTC that gives +00:00, not Z.
+   *
+   * @param {string | undefined} tz - The tz given to the constructor.
+   * @param {Zone} base - The source's zone, or the system zone for a missing timestamp.
+   * @returns {Zone | null} null when tz names no zone.
+   * @private
+   */
+  static #zoneFor(tz: string | undefined, base: Zone): Zone | null {
+    if (!tz) {
+      return base;
+    }
+    if (base.kind === 'system' && tz === new Intl.DateTimeFormat().resolvedOptions().timeZone) {
+      return base;
+    }
+    return getZone(tz);
   }
 
   /**
