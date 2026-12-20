@@ -456,6 +456,8 @@ describe('CronExpression', () => {
       expect(CronExpressionParser.parse('0 0 * * *').stringify()).toEqual('0 0 * * *');
       expect(CronExpressionParser.parse('30 0 0 * * *').stringify()).toEqual('30 0 0 * * *');
       expect(CronExpressionParser.parse('@daily').stringify()).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('  @daily  ').stringify()).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('  0 0 0 * * *  ').stringify()).toEqual('0 0 0 * * *');
       expect(CronExpressionParser.parse('0 7 * * 1-5').stringify()).toEqual('0 7 * * 1-5');
       // Editing another field keeps the format; overriding seconds to [0]
       // drops the raw value, so the five-field form comes back.
@@ -734,6 +736,22 @@ describe('CronExpression', () => {
       expect(CronExpressionParser.parse('0 0 16 * 0-6').stringify()).toEqual('0 0 16 * 0-6');
       expect(CronExpressionParser.parse('0 0 16 * 0-7').stringify()).toEqual('0 0 16 * 0-6');
       expect(CronExpressionParser.parse('0 0 16 * */1').stringify()).toEqual('0 0 16 * 0-6');
+    });
+
+    test('stringify day of week with 7 and an L writes Sunday once', () => {
+      expect(CronExpressionParser.parse('0 0 * * 4-7,3L').stringify()).toEqual('0 0 * * 0,4-6,3L');
+      expect(CronExpressionParser.parse('0 0 * * 1/3,3L').stringify()).toEqual('0 0 * * 0,1,4,3L');
+      expect(CronExpressionParser.parse('0 0 * * */7,5L').stringify()).toEqual('0 0 * * 0,5L');
+      expect(CronExpressionParser.parse('0 0 * * 6-7,7L').stringify()).toEqual('0 0 * * 0,6,7L');
+    });
+
+    test('parsing a day of week with 7 and an L from its own rendered form keeps the schedule', () => {
+      const options = { currentDate: new Date('2026-01-01T00:00:00Z'), tz: 'UTC' };
+      const expression = CronExpressionParser.parse('0 0 * * 4-7,3L', options);
+      const reparsed = CronExpressionParser.parse(expression.stringify(), options);
+      expect(reparsed.take(20).map((date) => date.toISOString())).toEqual(
+        expression.take(20).map((date) => date.toISOString()),
+      );
     });
 
     test('stringify day of month that covers the whole month without collapsing it', () => {
