@@ -419,16 +419,15 @@ export class CronFieldCollection {
   /**
    * Returns a string representation of the cron field values.
    * @param {boolean} [includeSeconds] - Whether to include seconds in the output.
-   * When omitted, seconds are included unless they are exactly `[0]`, which is
-   * the default for five-field expressions, so that re-parsing the output
-   * yields the same schedule. Pass `false` to always discard seconds.
+   * When omitted, the field count of the parsed input is kept: seconds are
+   * included when the input had a seconds field. For hand-built fields
+   * without a raw value, seconds are included unless they are exactly `[0]`.
+   * Pass `true` or `false` to force either form.
    * @returns {string} The formatted cron string
    */
   stringify(includeSeconds?: boolean): string {
     const seconds = this.#second.values;
-    // Only an omitted argument gets the default; an explicit falsy value
-    // (including `null` from JavaScript callers) still discards seconds.
-    const include = includeSeconds === undefined ? !(seconds.length === 1 && seconds[0] === 0) : includeSeconds;
+    const include = includeSeconds ?? (this.#second.rawValue !== '' || !(seconds.length === 1 && seconds[0] === 0));
     const arr = [];
     if (include) {
       arr.push(this.stringifyField(this.#second)); // second

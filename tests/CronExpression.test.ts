@@ -451,15 +451,26 @@ describe('CronExpression', () => {
           interval.take(5).map((date) => date.toISOString()),
         );
       }
-      // A seconds field of exactly [0] is the five-field default, so it is
-      // omitted and the schedule is unchanged.
-      expect(CronExpressionParser.parse('0 0 0 * * *').stringify()).toEqual('0 0 * * *');
+      // The field count of the input is kept, even for zero seconds.
+      expect(CronExpressionParser.parse('0 0 0 * * *').stringify()).toEqual('0 0 0 * * *');
+      expect(CronExpressionParser.parse('0 0 * * *').stringify()).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('30 0 0 * * *').stringify()).toEqual('30 0 0 * * *');
+      expect(CronExpressionParser.parse('@daily').stringify()).toEqual('0 0 * * *');
       expect(CronExpressionParser.parse('0 7 * * 1-5').stringify()).toEqual('0 7 * * 1-5');
-      // Explicit arguments keep their previous meaning.
+      // Editing another field keeps the format; overriding seconds to [0]
+      // drops the raw value, so the five-field form comes back.
+      expect(
+        CronFieldCollection.from(CronExpressionParser.parse('0 0 0 * * *').fields, { hour: [5] }).stringify(),
+      ).toEqual('0 0 5 * * *');
+      expect(
+        CronFieldCollection.from(CronExpressionParser.parse('30 0 0 * * *').fields, { second: [0] }).stringify(),
+      ).toEqual('0 0 * * *');
+      // Explicit arguments force either form.
       expect(CronExpressionParser.parse('30 0 0 * * *').stringify(false)).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('0 0 * * *').stringify(true)).toEqual('0 0 0 * * *');
       expect(CronExpressionParser.parse('0 7 * * 1-5').stringify(true)).toEqual('0 0 7 * * 1-5');
-      // `null` from JavaScript callers is an explicit falsy value, not an omission.
-      expect(CronExpressionParser.parse('30 0 0 * * *').stringify(null as unknown as boolean)).toEqual('0 0 * * *');
+      // `null` from JavaScript callers behaves like an omitted argument.
+      expect(CronExpressionParser.parse('30 0 0 * * *').stringify(null as unknown as boolean)).toEqual('30 0 0 * * *');
     });
 
     test('stringify cron expression', () => {

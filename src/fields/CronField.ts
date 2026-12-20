@@ -147,6 +147,15 @@ export abstract class CronField {
   }
 
   /**
+   * Returns the raw value this field was parsed from, or an empty string
+   * when the field was built by hand or defaulted by the parser.
+   * @returns {string}
+   */
+  get rawValue(): string {
+    return this.options.rawValue;
+  }
+
+  /**
    * Indicates whether this field has a "question mark" character.
    * @returns {boolean}
    */

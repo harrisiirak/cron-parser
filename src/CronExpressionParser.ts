@@ -106,7 +106,11 @@ export class CronExpressionParser {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
 
-    if (Object.hasOwn(PredefinedExpressions, expression)) {
+    const isPredefined = Object.hasOwn(PredefinedExpressions, expression);
+    // Seconds count as given only when the input itself had six fields:
+    // not for the empty-expression default and not for @ aliases.
+    const hasSecondsField = !isPredefined && expression.trim().split(/\s+/).filter(Boolean).length === 6;
+    if (isPredefined) {
       expression = PredefinedExpressions[expression as keyof typeof PredefinedExpressions];
     }
     const rawFields = CronExpressionParser.#getRawFields(expression, strict);
@@ -162,7 +166,7 @@ export class CronExpressionParser {
     ) as DayOfWeekRange[];
 
     const fields = new CronFieldCollection({
-      second: new CronSecond(second, { rawValue: rawFields.second }),
+      second: new CronSecond(second, { rawValue: hasSecondsField ? rawFields.second : '' }),
       minute: new CronMinute(minute, { rawValue: rawFields.minute }),
       hour: new CronHour(hour, { rawValue: rawFields.hour }),
       dayOfMonth: CronDayOfMonth.fromMonth(month, dayOfMonth, { rawValue: rawFields.dayOfMonth }),
