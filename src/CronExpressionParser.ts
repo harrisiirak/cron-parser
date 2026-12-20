@@ -106,8 +106,10 @@ export class CronExpressionParser {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
 
-    if (Object.hasOwn(PredefinedExpressions, expression)) {
-      expression = PredefinedExpressions[expression as keyof typeof PredefinedExpressions];
+    // The fields are read from the trimmed expression, so look up a predefined one the same way
+    const trimmed = expression?.trim();
+    if (trimmed && Object.hasOwn(PredefinedExpressions, trimmed)) {
+      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
     }
     const rawFields = CronExpressionParser.#getRawFields(expression, strict);
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted

@@ -129,6 +129,18 @@ describe('CronExpressionParser', () => {
       },
     );
 
+    test.each(['  @daily  ', '@daily\n', '\t@hourly\t'])(
+      'predefined expression %j with surrounding whitespace is resolved',
+      (expression) => {
+        const expected = CronExpressionParser.parse(expression.trim()).stringify(true);
+        expect(CronExpressionParser.parse(expression).stringify(true)).toEqual(expected);
+      },
+    );
+
+    test('predefined expression followed by another token is still rejected', () => {
+      expect(() => CronExpressionParser.parse('@daily foo')).toThrow();
+    });
+
     test('invalid expression that is too long', () => {
       const field = 'H'.repeat(1024);
       expect(() => CronExpressionParser.parse(`${field} * * * * *`)).toThrow('Invalid cron expression, too long');
