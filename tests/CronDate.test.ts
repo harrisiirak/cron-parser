@@ -1,5 +1,4 @@
-import { CronDate, TimeUnit } from '../src/CronDate';
-import { DateTime } from 'luxon';
+import { CronDate, DateMathOp, TimeUnit } from '../src/CronDate';
 
 describe('CronDate', () => {
   test('is the last weekday of the month', () => {
@@ -535,6 +534,197 @@ describe('CronDate', () => {
     expect(date1.toISOString()).toEqual('2026-11-01T06:30:15.000Z');
   });
 
+  describe('constructor', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    test('an unknown zone with a number is rejected', () => {
+      expect(() => new CronDate(0, 'Foo/Bar')).toThrow('CronDate: unhandled timestamp: 0');
+    });
+
+    test('an unknown zone with no date is rejected', () => {
+      expect(() => new CronDate(undefined, 'Foo/Bar')).toThrow('CronDate: unhandled timestamp: undefined');
+    });
+
+    test('an unknown zone on a copy is rejected', () => {
+      expect(() => new CronDate(new CronDate(0, 'UTC'), 'Foo/Bar')).toThrow(/^CronDate: unhandled timestamp: /);
+    });
+
+    test('an empty zone with a number is rejected', () => {
+      expect(() => new CronDate(0, '')).toThrow('CronDate: unhandled timestamp: 0');
+    });
+
+    test('an empty zone on a copy keeps the source zone', () => {
+      expect(new CronDate(new CronDate(0, 'UTC'), '').toJSON()).toBe('1970-01-01T00:00:00.000Z');
+    });
+
+    test('an empty zone with no date means now in the system zone', () => {
+      jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
+      const d = new CronDate(undefined, '');
+      expect(d.getTime()).toBe(Date.UTC(2024, 0, 1));
+      expect(d.getUTCOffset()).toBe(-new Date(Date.UTC(2024, 0, 1)).getTimezoneOffset());
+    });
+
+    test('NaN as the date means now', () => {
+      jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
+      expect(new CronDate(NaN, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
+    });
+
+    test('a copy with a zone keeps the instant and changes the zone', () => {
+      expect(new CronDate(new CronDate(0, 'UTC'), 'Europe/Tallinn').toJSON()).toBe('1970-01-01T03:00:00.000+03:00');
+    });
+
+    test('a copy carries the daylight saving markers', () => {
+      const source = new CronDate('2024-03-31T02:30:00', 'Europe/Tallinn');
+      source.applyDateOperation(DateMathOp.Add, TimeUnit.Hour, 1);
+      const copy = new CronDate(source);
+      expect(source.dstStart).not.toBeNull();
+      expect(source.dstStartLandingHour).not.toBeNull();
+      expect(copy.dstStart).toBe(source.dstStart);
+      expect(copy.dstStartLandingHour).toBe(source.dstStartLandingHour);
+    });
+
+    test('an invalid Date is rejected', () => {
+      expect(() => new CronDate(new Date(NaN), 'UTC')).toThrow('CronDate: unhandled timestamp: Invalid Date');
+    });
+
+    test('a number that is not finite is rejected', () => {
+      expect(() => new CronDate(Infinity, 'UTC')).toThrow('CronDate: unhandled timestamp: Infinity');
+    });
+
+    test('a number past the range of Date is rejected', () => {
+      expect(() => new CronDate(8.64e15 + 1, 'UTC')).toThrow('CronDate: unhandled timestamp: 8640000000000001');
+    });
+
+    test('a fractional timestamp is kept', () => {
+      expect(new CronDate(0.5, 'UTC').getTime()).toBe(0.5);
+    });
+  });
+
+  describe('setters', () => {
+    test('setting the month clamps an overflowing day', () => {
+      const d = new CronDate('2023-01-31T00:00:00Z', 'UTC');
+      d.setMonth(1);
+      expect(d.toJSON()).toBe('2023-02-28T00:00:00.000Z');
+    });
+
+    test('setting a month past December clamps by the month it lands in', () => {
+      const d = new CronDate('2023-01-31T00:00:00Z', 'UTC');
+      d.setMonth(13);
+      expect(d.toJSON()).toBe('2024-02-29T00:00:00.000Z');
+    });
+
+    test('setting the day past the end of the month carries over', () => {
+      const d = new CronDate('2023-02-10T00:00:00Z', 'UTC');
+      d.setDate(31);
+      expect(d.toJSON()).toBe('2023-03-03T00:00:00.000Z');
+    });
+
+    test('setting the hour past 23 carries into the next day', () => {
+      const d = new CronDate(0, 'UTC');
+      d.setHours(25);
+      expect(d.toJSON()).toBe('1970-01-02T01:00:00.000Z');
+    });
+
+    test('setting the weekday to 0 gives the Sunday before the ISO week', () => {
+      const d = new CronDate('2024-03-13T00:00:00Z', 'UTC');
+      d.setDay(0);
+      expect(d.toJSON()).toBe('2024-03-10T00:00:00.000Z');
+    });
+
+    test('setting a skipped hour moves forward by the gap', () => {
+      const d = new CronDate('2024-03-31T01:30:00', 'Europe/Tallinn');
+      d.setHours(3);
+      expect(d.toJSON()).toBe('2024-03-31T04:30:00.000+03:00');
+    });
+
+    test('setting a repeated hour from before the change gives the first pass', () => {
+      const d = new CronDate('2024-10-27T01:30:00', 'Europe/Tallinn');
+      d.setHours(3);
+      expect(d.toJSON()).toBe('2024-10-27T03:30:00.000+03:00');
+    });
+
+    test('setting a repeated hour from after the change gives the second pass', () => {
+      const d = new CronDate('2024-10-27T05:30:00', 'Europe/Tallinn');
+      d.setHours(3);
+      expect(d.toJSON()).toBe('2024-10-27T03:30:00.000+02:00');
+    });
+
+    test('a setter value that is not a number is rejected', () => {
+      expect(() => new CronDate(0, 'UTC').setSeconds(NaN)).toThrow('Invalid unit value NaN');
+    });
+  });
+
+  describe('year steps and day boundaries', () => {
+    test('adding a year to a leap day lands on the last day of February', () => {
+      const d = new CronDate('2024-02-29T12:00:00Z', 'UTC');
+      d.addYear();
+      expect(d.toJSON()).toBe('2025-02-28T12:00:00.000Z');
+    });
+
+    test('subtracting a year from a leap day lands on the last day of February', () => {
+      const d = new CronDate('2024-02-29T12:00:00Z', 'UTC');
+      d.subtractYear();
+      expect(d.toJSON()).toBe('2023-02-28T12:00:00.000Z');
+    });
+
+    test('the end of a day that repeats midnight, from before the repeat, is the first 23:59', () => {
+      const d = new CronDate('2025-11-01T00:30:00', 'America/Havana');
+      d.setEndOfDay();
+      expect(d.toJSON()).toBe('2025-11-01T23:59:59.999-04:00');
+    });
+
+    test('the end of a day that repeats midnight, from noon, runs into the repeated hour', () => {
+      const d = new CronDate('2025-11-01T12:00:00', 'America/Havana');
+      d.setEndOfDay();
+      expect(d.toJSON()).toBe('2025-11-02T00:59:59.999-04:00');
+    });
+
+    test('the start of a day whose midnight repeats, from after the repeat, is the second midnight', () => {
+      const d = new CronDate('2025-11-02T12:00:00', 'America/Havana');
+      d.setStartOfDay();
+      expect(d.toJSON()).toBe('2025-11-02T00:00:00.000-05:00');
+    });
+  });
+
+  describe('output and range', () => {
+    test('toJSON prints the offset of an IANA zone', () => {
+      expect(new CronDate(0, 'Europe/Tallinn').toJSON()).toBe('1970-01-01T03:00:00.000+03:00');
+    });
+
+    test('toJSON prints Z for a fixed zero offset', () => {
+      expect(new CronDate(0, 'utc').toJSON()).toBe('1970-01-01T00:00:00.000Z');
+      expect(new CronDate(0, 'UTC+0').toJSON()).toBe('1970-01-01T00:00:00.000Z');
+    });
+
+    test('toJSON prints +00:00 for an IANA zone at UTC', () => {
+      expect(new CronDate(0, 'Etc/UTC').toJSON()).toBe('1970-01-01T00:00:00.000+00:00');
+    });
+
+    test('toJSON drops the seconds of an offset', () => {
+      const d = new CronDate('1971-06-01T00:00:00Z', 'Africa/Monrovia');
+      expect(d.toJSON()).toBe('1971-05-31T23:15:30.000-00:44');
+      expect(d.getUTCOffset()).toBe(-44.5);
+    });
+
+    test('toJSON prints a year past 9999 with a sign and six digits', () => {
+      expect(new CronDate(Date.UTC(12345, 0, 1), 'UTC').toJSON()).toBe('+012345-01-01T00:00:00.000Z');
+    });
+
+    test('toISOString is UTC whatever the zone', () => {
+      expect(new CronDate(0, 'Europe/Tallinn').toISOString()).toBe('1970-01-01T00:00:00.000Z');
+    });
+
+    test('a step past the range of Date leaves an invalid date', () => {
+      const d = new CronDate(8640000000000000, 'UTC');
+      d.addSecond();
+      expect(d.getTime()).toBeNaN();
+      expect(d.toJSON()).toBeNull();
+      expect(d.toISOString()).toBeNull();
+    });
+  });
+
   describe('parse cron date formats with local timezone', () => {
     const offset = new Date().getTimezoneOffset();
     const offsetHours = Math.abs(Math.floor(offset / 60));
@@ -624,7 +814,7 @@ describe('CronDate', () => {
     });
 
     test('milliseconds', () => {
-      const date = DateTime.fromISO('2021-01-04T11:00:00.000+02:00').valueOf();
+      const date = Date.parse('2021-01-04T11:00:00.000+02:00');
       const d = new CronDate(date, 'Europe/Athens');
       expect(d.toISOString()).toBe('2021-01-04T09:00:00.000Z');
     });

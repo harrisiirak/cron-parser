@@ -1,4 +1,5 @@
-import { DateTime, DateObjectUnits } from 'luxon';
+import { Zone, getZone, resolveLocal } from './utils/zoneOffsets';
+import { parseDate } from './utils/parseDate';
 
 export enum TimeUnit {
   Second = 'Second',
@@ -20,21 +21,36 @@ const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
+/** The largest instant a Date can hold, on either side of the epoch. */
+const MAX_INSTANT_MS = 8.64e15;
 
-type StartUnit = TimeUnit.Minute | TimeUnit.Hour | TimeUnit.Day | TimeUnit.Month;
+/** Wall-clock fields of an instant. month runs 1 to 12; weekday runs 0 (Sunday) to 6. */
+interface WallFields {
+  year: number;
+  month: number;
+  day: number;
+  weekday: number;
+  hour: number;
+  minute: number;
+  second: number;
+  millisecond: number;
+}
 
-const MS_PER_UNIT = {
-  [TimeUnit.Minute]: MS_PER_MINUTE,
-  [TimeUnit.Hour]: MS_PER_HOUR,
-  [TimeUnit.Day]: MS_PER_DAY,
-} as const;
+/** The zone's offset in minutes at an instant, and the instant's wall-clock fields at that offset. */
+interface Snapshot {
+  offset: number;
+  wall: WallFields;
+}
 
 /**
- * CronDate class that wraps the Luxon DateTime object to provide
- * a consistent API for working with dates and times in the context of cron.
+ * CronDate holds a timestamp and the zone it is shown in, and provides a consistent
+ * API for working with dates and times in the context of cron.
  */
 export class CronDate {
-  #date: DateTime;
+  #timestamp: number;
+  #zone: Zone;
+  /** Offset and fields at #timestamp. Null until first read, and after every change to #timestamp. */
+  #cache: Snapshot | null = null;
   #dstStart: number | null = null;
   #dstStartLandingHour: number | null = null;
   #dstEnd: number | null = null;
@@ -45,38 +61,48 @@ export class CronDate {
    * @param {string} [tz] - The timezone to use for the CronDate.
    */
   constructor(timestamp?: CronDate | Date | number | string, tz?: string) {
-    const dateOpts = { zone: tz };
+    let zone: Zone | null;
+    let instant: number;
 
-    // Initialize the internal DateTime object based on the type of timestamp provided.
     // 0 is the Unix epoch, not a missing timestamp
     if (!timestamp && timestamp !== 0) {
-      this.#date = DateTime.local();
+      zone = tz ? getZone(tz) : getZone();
+      instant = Date.now();
     } else if (timestamp instanceof CronDate) {
-      this.#date = timestamp.#date;
+      zone = tz ? getZone(tz) : timestamp.#zone;
+      instant = timestamp.#timestamp;
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
       this.#dstEnd = timestamp.#dstEnd;
-    } else if (timestamp instanceof Date) {
-      this.#date = DateTime.fromJSDate(timestamp, dateOpts);
-    } else if (typeof timestamp === 'number') {
-      this.#date = DateTime.fromMillis(Math.trunc(timestamp), dateOpts);
     } else {
-      this.#date = DateTime.fromISO(timestamp, dateOpts);
-      this.#date.isValid || (this.#date = DateTime.fromRFC2822(timestamp, dateOpts));
-      this.#date.isValid || (this.#date = DateTime.fromSQL(timestamp, dateOpts));
-      this.#date.isValid || (this.#date = DateTime.fromFormat(timestamp, 'EEE, d MMM yyyy HH:mm:ss', dateOpts));
-      this.#date.isValid || (this.#date = DateTime.fromHTTP(timestamp, dateOpts));
+      zone = getZone(tz);
+      instant = zone === null ? NaN : CronDate.#instantOf(timestamp, zone);
     }
 
-    // Check for valid DateTime and throw an error if not valid.
-    if (!this.#date.isValid) {
+    // NaN fails the range test too
+    if (zone === null || !(Math.abs(instant) <= MAX_INSTANT_MS)) {
       throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
+    this.#zone = zone;
+    this.#timestamp = instant;
+  }
 
-    // Set the timezone if it is provided and different from the current zone.
-    if (tz && tz !== this.#date.zoneName) {
-      this.#date = this.#date.setZone(tz);
+  /**
+   * The instant a Date, number or date string stands for. A string is read in the
+   * zone given, unless it names its own zone or offset.
+   * @param {Date | number | string} timestamp
+   * @param {Zone} zone - The zone to show the instant in.
+   * @returns {number} The instant, or NaN when a string is not a date.
+   * @private
+   */
+  static #instantOf(timestamp: Date | number | string, zone: Zone): number {
+    if (timestamp instanceof Date) {
+      return timestamp.getTime();
     }
+    if (typeof timestamp === 'number') {
+      return timestamp;
+    }
+    return parseDate(timestamp, zone) ?? NaN;
   }
 
   /**
@@ -131,101 +157,131 @@ export class CronDate {
   }
 
   /**
-   * Finds the instant for a local time. Tries the guessed offset first and corrects it once if
-   * the zone disagrees. A local time skipped by DST moves forward past the gap; a repeated one
-   * gets the occurrence that matches the guess.
+   * Resolves a wall-clock time in this zone to an instant. The guess is tried first: a time in
+   * a gap moves forward by the gap, and a repeated time follows the offset the guess points at.
    *
-   * @param {number} localTargetMs - Local time in milliseconds, as if the zone were UTC.
+   * @param {number} localMs - Wall-clock time as if it were UTC, in milliseconds.
    * @param {number} guessOffsetMs - Offset to try first, in milliseconds.
-   * @returns {DateTime}
+   * @returns {number} The instant in milliseconds. #moveTo turns one outside the range of Date into NaN.
    * @private
    */
-  #fromLocal(localTargetMs: number, guessOffsetMs: number): DateTime {
-    const first = this.#atMillis(localTargetMs - guessOffsetMs);
-    const firstOffset = CronDate.#offsetMs(first);
-    if (firstOffset === guessOffsetMs) {
-      return first;
-    }
-    const second = this.#atMillis(localTargetMs - firstOffset);
-    const secondOffset = CronDate.#offsetMs(second);
-    if (secondOffset === firstOffset) {
-      return second;
-    }
-    return this.#atMillis(localTargetMs - Math.min(firstOffset, secondOffset));
+  #fromLocal(localMs: number, guessOffsetMs: number): number {
+    return resolveLocal(this.#zone, localMs, guessOffsetMs);
   }
 
   /**
-   * Creates a DateTime at the given instant in this date's zone.
+   * The zone's offset at an instant, in milliseconds.
    *
    * @param {number} ms - Milliseconds since the epoch.
-   * @returns {DateTime}
-   * @private
-   */
-  #atMillis(ms: number): DateTime {
-    return DateTime.fromMillis(ms, { zone: this.#date.zone });
-  }
-
-  /**
-   * UTC offset in milliseconds; DateTime gives it in minutes.
-   *
-   * @param {DateTime} from - The instant to read the offset from.
    * @returns {number}
    * @private
    */
-  static #offsetMs(from: DateTime): number {
-    return from.offset * MS_PER_MINUTE;
+  #offsetMs(ms: number): number {
+    return this.#zone.offset(ms) * MS_PER_MINUTE;
   }
 
   /**
-   * Last second of the previous unit, one second before `start`.
+   * The zone's offset at an instant, and the instant's wall-clock fields. The fields are read
+   * from a Date shifted by the offset, so its UTC getters give the wall clock.
    *
-   * @param {DateTime} start - Start of a minute, hour, day or month.
-   * @returns {DateTime}
+   * @param {number} ms - Milliseconds since the epoch.
+   * @returns {Snapshot}
    * @private
    */
-  #endOfPrevious(start: DateTime): DateTime {
-    return this.#atMillis(start.valueOf() - MS_PER_SECOND);
+  #snapshot(ms: number): Snapshot {
+    const offset = this.#zone.offset(ms);
+    const wall = new Date(ms + offset * MS_PER_MINUTE);
+    return {
+      offset,
+      wall: {
+        year: wall.getUTCFullYear(),
+        month: wall.getUTCMonth() + 1,
+        day: wall.getUTCDate(),
+        weekday: wall.getUTCDay(),
+        hour: wall.getUTCHours(),
+        minute: wall.getUTCMinutes(),
+        second: wall.getUTCSeconds(),
+        millisecond: wall.getUTCMilliseconds(),
+      },
+    };
   }
 
   /**
-   * Start of the minute, hour, day or month that `from` is in. `from`'s own offset is the
-   * first guess, so when DST repeats the start time we stay on the same side of the change.
-   * Returns `from` itself when it is already at the start.
+   * The snapshot at the current timestamp, read once and kept until the timestamp changes.
    *
-   * @param {DateTime} from - The date to round down.
-   * @param {StartUnit} unit - Minute, hour, day or month.
-   * @returns {DateTime}
+   * @returns {Snapshot}
    * @private
    */
-  #startOf(from: DateTime, unit: StartUnit): DateTime {
-    const offsetMs = CronDate.#offsetMs(from);
-    const local = from.valueOf() + offsetMs;
-    const start =
-      unit === TimeUnit.Month
-        ? CronDate.#localMillis(from.year, from.month, 1)
-        : Math.floor(local / MS_PER_UNIT[unit]) * MS_PER_UNIT[unit];
-    return start === local ? from : this.#fromLocal(start, offsetMs);
+  #current(): Snapshot {
+    if (this.#cache === null) {
+      this.#cache = this.#snapshot(this.#timestamp);
+    }
+    return this.#cache;
   }
 
   /**
-   * Local date and time in milliseconds, as if the zone were UTC. `Date.UTC` maps years
-   * 0-99 to 1900-1999, so those years are set again.
+   * Moves to an instant. Anything outside the range of Date becomes NaN, as it does in Date.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @private
+   */
+  #moveTo(ms: number): void {
+    this.#timestamp = Math.abs(ms) <= MAX_INSTANT_MS ? ms : NaN;
+    this.#cache = null;
+  }
+
+  /**
+   * The last whole second before a unit boundary.
+   *
+   * @param {number} boundary - Start of the unit following the one wanted, in milliseconds.
+   * @returns {number}
+   * @private
+   */
+  #lastSecondBefore(boundary: number): number {
+    return boundary - MS_PER_SECOND;
+  }
+
+  /**
+   * Truncates to the start of a unit, taken at `ms` and using `ms`'s own offset as the guess. The guess
+   * matters: in an ambiguous wall-clock window it selects which of the two occurrences is returned.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @param {number} unitMs - Unit length: MS_PER_MINUTE, MS_PER_HOUR or MS_PER_DAY.
+   * @returns {number}
+   * @private
+   */
+  #startOfLocal(ms: number, unitMs: number): number {
+    const offsetMs = this.#offsetMs(ms);
+    const local = ms + offsetMs;
+    return this.#fromLocal(Math.floor(local / unitMs) * unitMs, offsetMs);
+  }
+
+  /**
+   * Wall-clock fields to local milliseconds, with the correction for years below 100:
+   * `Date.UTC` maps 0-99 onto 1900-1999.
    *
    * @param {number} year - Full year, may be negative or below 100.
-   * @param {number} month - One-based month.
+   * @param {number} month0 - Zero-based month.
    * @param {number} day - Day of month.
-   * @param {number} [hour=0] - Hour of day.
-   * @param {number} [minute=0] - Minute of hour.
-   * @param {number} [second=0] - Second of minute.
-   * @param {number} [ms=0] - Milliseconds.
+   * @param {number} hour - Hour of day.
+   * @param {number} minute - Minute of hour.
+   * @param {number} second - Second of minute.
+   * @param {number} ms - Milliseconds.
    * @returns {number}
    * @private
    */
-  static #localMillis(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0): number {
-    const monthIndex = month - 1;
-    const ts = Date.UTC(year, monthIndex, day, hour, minute, second, ms);
+  static #fieldsToLocal(
+    year: number,
+    month0: number,
+    day: number,
+    hour: number,
+    minute: number,
+    second: number,
+    ms: number,
+  ): number {
+    const ts = Date.UTC(year, month0, day, hour, minute, second, ms);
     if (year >= 0 && year < 100) {
-      return new Date(ts).setUTCFullYear(year, monthIndex, day);
+      return new Date(ts).setUTCFullYear(year, month0, day);
     }
     return ts;
   }
@@ -246,74 +302,133 @@ export class CronDate {
   }
 
   /**
-   * Moves `from` by whole months and keeps the time of day. A day the new month doesn't have
-   * becomes its last day, so Jan 31 plus one month is Feb 28 or 29.
+   * Replaces some wall-clock fields of an instant and resolves the result in this zone, using the
+   * instant's offset as the guess. A month outside 1 to 12 carries into the year. Unless the day is
+   * one of the changes, it is clamped to the length of the resulting month.
    *
-   * @param {DateTime} from - The date to move.
-   * @param {number} months - Months to add; negative goes back.
-   * @returns {DateTime}
+   * @param {Snapshot} from - The instant whose wall clock is changed.
+   * @param {Partial<WallFields>} changes - The fields to replace.
+   * @returns {number}
    * @private
    */
-  #addMonths(from: DateTime, months: number): DateTime {
-    const total = from.year * 12 + (from.month - 1) + months;
-    const year = Math.floor(total / 12);
-    const month = total - year * 12 + 1;
-    const day = Math.min(from.day, CronDate.#daysIn(year, month));
-    const local = CronDate.#localMillis(year, month, day, from.hour, from.minute, from.second, from.millisecond);
-    return this.#fromLocal(local, CronDate.#offsetMs(from));
+  #resolveSet(from: Snapshot, changes: Partial<WallFields>): number {
+    const fields = { ...from.wall, ...changes };
+    const monthIndex = fields.month - 1;
+    const year = fields.year + Math.floor(monthIndex / 12);
+    const month0 = ((monthIndex % 12) + 12) % 12;
+    const day = changes.day === undefined ? Math.min(fields.day, CronDate.#daysIn(year, month0 + 1)) : fields.day;
+    const local = CronDate.#fieldsToLocal(
+      year,
+      month0,
+      day,
+      fields.hour,
+      fields.minute,
+      fields.second,
+      fields.millisecond,
+    );
+    return this.#fromLocal(local, from.offset * MS_PER_MINUTE);
+  }
+
+  /**
+   * The instant `delta` calendar months from `ms`, keeping the wall clock and clamping an overflowing day.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @param {number} delta - Months to add; negative subtracts.
+   * @returns {number}
+   * @private
+   */
+  #shiftMonth(ms: number, delta: number): number {
+    const from = this.#snapshot(ms);
+    return this.#resolveSet(from, { month: from.wall.month + delta });
+  }
+
+  /**
+   * Start of the calendar month of `ms`, using `ms`'s own offset as the guess.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @returns {number}
+   * @private
+   */
+  #startOfMonth(ms: number): number {
+    const from = this.#snapshot(ms);
+    const local = CronDate.#fieldsToLocal(from.wall.year, from.wall.month - 1, 1, 0, 0, 0, 0);
+    return this.#fromLocal(local, from.offset * MS_PER_MINUTE);
+  }
+
+  /**
+   * Start of the calendar day of `ms`: the wall clock set to midnight in one step.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @returns {number}
+   * @private
+   */
+  #startOfDay(ms: number): number {
+    return this.#resolveSet(this.#snapshot(ms), { hour: 0, minute: 0, second: 0, millisecond: 0 });
+  }
+
+  /**
+   * The last millisecond of the calendar day of `ms`: the next day's start, less one millisecond.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @returns {number}
+   * @private
+   */
+  #endOfDay(ms: number): number {
+    const from = this.#snapshot(ms);
+    return this.#startOfDay(this.#resolveSet(from, { day: from.wall.day + 1 })) - 1;
   }
 
   /**
    * Adds one year to the current CronDate.
    */
   addYear(): void {
-    this.#date = this.#addMonths(this.#date, 12);
+    const from = this.#current();
+    this.#moveTo(this.#resolveSet(from, { year: from.wall.year + 1 }));
   }
 
   /**
    * Adds one month to the current CronDate.
    */
   addMonth(): void {
-    this.#date = this.#startOf(this.#addMonths(this.#date, 1), TimeUnit.Month);
+    this.#moveTo(this.#startOfMonth(this.#shiftMonth(this.#timestamp, 1)));
   }
 
   /**
    * Adds one day to the current CronDate.
    */
   addDay(): void {
-    const offsetMs = CronDate.#offsetMs(this.#date);
-    const shifted = this.#fromLocal(this.#date.valueOf() + offsetMs + MS_PER_DAY, offsetMs);
-    this.#date = this.#startOf(shifted, TimeUnit.Day);
+    const offsetMs = this.#offsetMs(this.#timestamp);
+    const shifted = this.#fromLocal(this.#timestamp + offsetMs + MS_PER_DAY, offsetMs);
+    this.#moveTo(this.#startOfLocal(shifted, MS_PER_DAY));
   }
 
   /**
    * Adds one hour to the current CronDate.
    */
   addHour(): void {
-    const shifted = this.#atMillis(this.#date.valueOf() + MS_PER_HOUR);
-    this.#date = this.#startOf(shifted, TimeUnit.Hour);
+    this.#moveTo(this.#startOfLocal(this.#timestamp + MS_PER_HOUR, MS_PER_HOUR));
   }
 
   /**
    * Adds one minute to the current CronDate.
    */
   addMinute(): void {
-    const shifted = this.#atMillis(this.#date.valueOf() + MS_PER_MINUTE);
-    this.#date = this.#startOf(shifted, TimeUnit.Minute);
+    this.#moveTo(this.#startOfLocal(this.#timestamp + MS_PER_MINUTE, MS_PER_MINUTE));
   }
 
   /**
    * Adds one second to the current CronDate.
    */
   addSecond(): void {
-    this.#date = this.#atMillis(this.#date.valueOf() + MS_PER_SECOND);
+    this.#moveTo(this.#timestamp + MS_PER_SECOND);
   }
 
   /**
    * Subtracts one year from the current CronDate.
    */
   subtractYear(): void {
-    this.#date = this.#addMonths(this.#date, -12);
+    const from = this.#current();
+    this.#moveTo(this.#resolveSet(from, { year: from.wall.year - 1 }));
   }
 
   /**
@@ -323,9 +438,9 @@ export class CronDate {
    * occurrence at an ambiguous month boundary.
    */
   subtractMonth(): void {
-    const back = this.#addMonths(this.#date, -1);
-    const startOfThisMonth = this.#startOf(this.#addMonths(back, 1), TimeUnit.Month);
-    this.#date = this.#endOfPrevious(startOfThisMonth);
+    const back = this.#shiftMonth(this.#timestamp, -1);
+    const startOfThisMonth = this.#startOfMonth(this.#shiftMonth(back, 1));
+    this.#moveTo(this.#lastSecondBefore(startOfThisMonth));
   }
 
   /**
@@ -336,12 +451,12 @@ export class CronDate {
    * midnight, it steps back once more from the earlier occurrence.
    */
   subtractDay(): void {
-    const day = this.#date.day;
-    let result = this.#endOfPrevious(this.#startOf(this.#date, TimeUnit.Day));
-    if (result.day === day) {
-      result = this.#endOfPrevious(this.#startOf(result, TimeUnit.Day));
+    const day = this.#current().wall.day;
+    let result = this.#lastSecondBefore(this.#startOfLocal(this.#timestamp, MS_PER_DAY));
+    if (this.#snapshot(result).wall.day === day) {
+      result = this.#lastSecondBefore(this.#startOfLocal(result, MS_PER_DAY));
     }
-    this.#date = result;
+    this.#moveTo(result);
   }
 
   /**
@@ -349,8 +464,7 @@ export class CronDate {
    * If the hour is 0, it will subtract one day instead.
    */
   subtractHour(): void {
-    const startOfThisHour = this.#startOf(this.#date, TimeUnit.Hour);
-    this.#date = this.#endOfPrevious(startOfThisHour);
+    this.#moveTo(this.#lastSecondBefore(this.#startOfLocal(this.#timestamp, MS_PER_HOUR)));
   }
 
   /**
@@ -358,8 +472,7 @@ export class CronDate {
    * If the minute is 0, it will subtract one hour instead.
    */
   subtractMinute(): void {
-    const startOfThisMinute = this.#startOf(this.#date, TimeUnit.Minute);
-    this.#date = this.#endOfPrevious(startOfThisMinute);
+    this.#moveTo(this.#lastSecondBefore(this.#startOfLocal(this.#timestamp, MS_PER_MINUTE)));
   }
 
   /**
@@ -367,7 +480,7 @@ export class CronDate {
    * If the second is 0, it will subtract one minute instead.
    */
   subtractSecond(): void {
-    this.#date = this.#atMillis(this.#date.valueOf() - MS_PER_SECOND);
+    this.#moveTo(this.#timestamp - MS_PER_SECOND);
   }
 
   /**
@@ -435,7 +548,7 @@ export class CronDate {
    * @returns {number}
    */
   getDate(): number {
-    return this.#date.day;
+    return this.#current().wall.day;
   }
 
   /**
@@ -443,7 +556,7 @@ export class CronDate {
    * @returns {number}
    */
   getFullYear(): number {
-    return this.#date.year;
+    return this.#current().wall.year;
   }
 
   /**
@@ -451,8 +564,7 @@ export class CronDate {
    * @returns {number}
    */
   getDay(): number {
-    const weekday = this.#date.weekday;
-    return weekday === 7 ? 0 : weekday;
+    return this.#current().wall.weekday;
   }
 
   /**
@@ -460,7 +572,7 @@ export class CronDate {
    * @returns {number}
    */
   getMonth(): number {
-    return this.#date.month - 1;
+    return this.#current().wall.month - 1;
   }
 
   /**
@@ -468,7 +580,7 @@ export class CronDate {
    * @returns {number}
    */
   getHours(): number {
-    return this.#date.hour;
+    return this.#current().wall.hour;
   }
 
   /**
@@ -476,7 +588,7 @@ export class CronDate {
    * @returns {number}
    */
   getMinutes(): number {
-    return this.#date.minute;
+    return this.#current().wall.minute;
   }
 
   /**
@@ -484,7 +596,7 @@ export class CronDate {
    * @returns {number}
    */
   getSeconds(): number {
-    return this.#date.second;
+    return this.#current().wall.second;
   }
 
   /**
@@ -492,7 +604,7 @@ export class CronDate {
    * @returns {number}
    */
   getMilliseconds(): number {
-    return this.#date.millisecond;
+    return this.#current().wall.millisecond;
   }
 
   /**
@@ -502,7 +614,7 @@ export class CronDate {
    * @returns {number} UTC offset in minutes
    */
   getUTCOffset(): number {
-    return this.#date.offset;
+    return this.#current().offset;
   }
 
   /**
@@ -512,9 +624,8 @@ export class CronDate {
    * @returns {boolean} True when the offset one second before the start of the day differs from the offset at its end
    */
   isDstTransitionDay(): boolean {
-    const { zone } = this.#date;
-    const start = this.#startOf(this.#date, TimeUnit.Day).valueOf();
-    return zone.offset(start - MS_PER_SECOND) !== this.#date.endOf('day').offset;
+    const start = this.#startOfDay(this.#timestamp);
+    return this.#zone.offset(start - MS_PER_SECOND) !== this.#zone.offset(this.#endOfDay(this.#timestamp));
   }
 
   /**
@@ -524,10 +635,10 @@ export class CronDate {
    * @returns {number} The backward shift in minutes, or 0 when this local time is not repeated
    */
   getRepeatedTimeShift(): number {
-    const { zone, offset } = this.#date;
-    const time = this.#date.toMillis();
-    const shift = zone.offset(time - MS_PER_DAY) - offset;
-    if (shift <= 0 || zone.offset(time - shift * MS_PER_MINUTE) !== offset + shift) {
+    const time = this.#timestamp;
+    const { offset } = this.#current();
+    const shift = this.#zone.offset(time - 86_400_000) - offset;
+    if (shift <= 0 || this.#zone.offset(time - shift * 60_000) !== offset + shift) {
       return 0;
     }
     return shift;
@@ -545,18 +656,18 @@ export class CronDate {
       return false;
     }
 
-    const { zone, offset } = this.#date;
-    let earlier = Math.floor((this.#date.toMillis() - shift * MS_PER_MINUTE) / MS_PER_SECOND);
-    let later = Math.floor(this.#date.toMillis() / MS_PER_SECOND);
+    const { offset } = this.#current();
+    let earlier = Math.floor((this.#timestamp - shift * 60_000) / 1000);
+    let later = Math.floor(this.#timestamp / 1000);
     while (later - earlier > 1) {
       const middle = Math.floor((earlier + later) / 2);
-      if (zone.offset(middle * MS_PER_SECOND) === offset) {
+      if (this.#zone.offset(middle * 1000) === offset) {
         later = middle;
       } else {
         earlier = middle;
       }
     }
-    this.#date = this.#atMillis(earlier * MS_PER_SECOND);
+    this.#moveTo(earlier * 1000);
     return true;
   }
 
@@ -564,14 +675,14 @@ export class CronDate {
    * Sets the time to the start of the day (00:00:00.000) in the current timezone.
    */
   setStartOfDay(): void {
-    this.#date = this.#startOf(this.#date, TimeUnit.Day);
+    this.#moveTo(this.#startOfDay(this.#timestamp));
   }
 
   /**
    * Sets the time to the end of the day (23:59:59.999) in the current timezone.
    */
   setEndOfDay(): void {
-    this.#date = this.#date.endOf('day');
+    this.#moveTo(this.#endOfDay(this.#timestamp));
   }
 
   /**
@@ -579,7 +690,7 @@ export class CronDate {
    * @returns {number}
    */
   getTime(): number {
-    return this.#date.valueOf();
+    return this.#timestamp;
   }
 
   /**
@@ -587,7 +698,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDate(): number {
-    return this.#getUTC().day;
+    return this.#getUTC().getUTCDate();
   }
 
   /**
@@ -595,7 +706,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCFullYear(): number {
-    return this.#getUTC().year;
+    return this.#getUTC().getUTCFullYear();
   }
 
   /**
@@ -603,8 +714,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDay(): number {
-    const weekday = this.#getUTC().weekday;
-    return weekday === 7 ? 0 : weekday;
+    return this.#getUTC().getUTCDay();
   }
 
   /**
@@ -612,7 +722,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMonth(): number {
-    return this.#getUTC().month - 1;
+    return this.#getUTC().getUTCMonth();
   }
 
   /**
@@ -620,7 +730,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCHours(): number {
-    return this.#getUTC().hour;
+    return this.#getUTC().getUTCHours();
   }
 
   /**
@@ -628,7 +738,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMinutes(): number {
-    return this.#getUTC().minute;
+    return this.#getUTC().getUTCMinutes();
   }
 
   /**
@@ -636,31 +746,48 @@ export class CronDate {
    * @returns {number}
    */
   getUTCSeconds(): number {
-    return this.#getUTC().second;
+    return this.#getUTC().getUTCSeconds();
   }
 
   /**
-   * Returns the UTC milliseconds.
-   * @returns {string | null}
+   * Returns the date in UTC as an ISO 8601 string.
+   * @returns {string | null} null when the date is invalid
    */
   toISOString(): string | null {
-    return this.#date.toUTC().toISO();
+    return Number.isNaN(this.#timestamp) ? null : new Date(this.#timestamp).toISOString();
   }
 
   /**
-   * Returns the date as a JSON string.
+   * Returns the date as a JSON string: local time with the offset of the zone.
    * @returns {string | null}
    */
   toJSON(): string | null {
-    return this.#date.toJSON();
+    const { offset, wall } = this.#current();
+    // NaN when the instant is invalid, or its wall clock lies outside the range of Date
+    if (Number.isNaN(wall.year)) {
+      return null;
+    }
+    const offsetText = this.#zone.kind === 'fixed' && offset === 0 ? 'Z' : formatOffset(offset);
+    const date = `${formatYear(wall.year)}-${pad(wall.month)}-${pad(wall.day)}`;
+    const time = `${pad(wall.hour)}:${pad(wall.minute)}:${pad(wall.second)}.${pad(wall.millisecond, 3)}`;
+    return `${date}T${time}${offsetText}`;
   }
 
   /**
-   * Sets a date unit, skipping the luxon `set` call when the value does not change.
+   * Sets one wall-clock field. Setting the value the field already has changes nothing. Anything that is
+   * not a finite number throws, as on the baseline.
+   *
+   * @param {keyof WallFields} unit - The field to set.
+   * @param {number} value - The new value.
+   * @private
    */
-  #set(unit: keyof DateObjectUnits, value: number): void {
-    if (this.#date[unit] !== value) {
-      this.#date = this.#date.set({ [unit]: value });
+  #set(unit: keyof WallFields, value: number): void {
+    if (!Number.isFinite(value)) {
+      throw new Error(`Invalid unit value ${value}`);
+    }
+    const current = this.#current();
+    if (current.wall[unit] !== value) {
+      this.#moveTo(this.#resolveSet(current, { [unit]: value }));
     }
   }
 
@@ -681,11 +808,13 @@ export class CronDate {
   }
 
   /**
-   * Sets the day of the week.
+   * Sets the day of the week, within the current ISO week from Monday to Sunday. 0 is the Sunday before that week.
    * @param d
    */
   setDay(d: number): void {
-    this.#set('weekday', d);
+    const { day, weekday } = this.#current().wall;
+    const isoWeekday = weekday === 0 ? 7 : weekday;
+    this.#set('day', day + (d - isoWeekday));
   }
 
   /**
@@ -741,7 +870,7 @@ export class CronDate {
    * @returns {Date}
    */
   toDate(): Date {
-    return this.#date.toJSDate();
+    return new Date(this.#timestamp);
   }
 
   /**
@@ -749,8 +878,16 @@ export class CronDate {
    * @returns {boolean}
    */
   isLastDayOfMonth(): boolean {
-    const { day, month, year } = this.#date;
-    return day === CronDate.#daysIn(year, month);
+    const { day, month, year } = this.#current().wall;
+
+    // Special handling for February in leap years
+    if (month === 2) {
+      const isLeap = CronDate.#isLeapYear(year);
+      return day === DAYS_IN_MONTH[month - 1] - (isLeap ? 0 : 1);
+    }
+
+    // For other months, check against the static map
+    return day === DAYS_IN_MONTH[month - 1];
   }
 
   /**
@@ -758,10 +895,19 @@ export class CronDate {
    * @returns {boolean}
    */
   isLastWeekdayOfMonth(): boolean {
-    const { day, month, year } = this.#date;
+    const { day, month, year } = this.#current().wall;
+
+    // Get the last day of the current month
+    let lastDay: number;
+    if (month === 2) {
+      // Special handling for February
+      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(year) ? 0 : 1);
+    } else {
+      lastDay = DAYS_IN_MONTH[month - 1];
+    }
 
     // Check if the current day is within 7 days of the end of the month
-    return day > CronDate.#daysIn(year, month) - 7;
+    return day > lastDay - 7;
   }
 
   /**
@@ -775,8 +921,13 @@ export class CronDate {
       return false;
     }
 
-    const { day, month, year } = this.#date;
-    const lastDay = CronDate.#daysIn(year, month);
+    const { day, month, year } = this.#current().wall;
+    let lastDay: number;
+    if (month === 2) {
+      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(year) ? 0 : 1);
+    } else {
+      lastDay = DAYS_IN_MONTH[month - 1];
+    }
 
     // Every remaining day of the month after this one must be a weekend day
     for (let offset = 1; day + offset <= lastDay; offset++) {
@@ -836,11 +987,31 @@ export class CronDate {
   /**
    * Returns the UTC date.
    * @private
-   * @returns {DateTime}
+   * @returns {Date}
    */
-  #getUTC(): DateTime {
-    return this.#date.toUTC();
+  #getUTC(): Date {
+    return new Date(this.#timestamp);
   }
+}
+
+/** A year as ISO 8601 writes it: four digits, or a sign and six digits outside 0 to 9999. */
+function formatYear(year: number): string {
+  if (year >= 0 && year <= 9999) {
+    return pad(year, 4);
+  }
+  return `${year < 0 ? '-' : '+'}${pad(Math.abs(year), 6)}`;
+}
+
+/** A UTC offset in minutes as +HH:MM. Seconds of an offset are dropped, so -44.5 minutes reads -00:44. */
+function formatOffset(offset: number): string {
+  const sign = offset >= 0 ? '+' : '-';
+  const hours = Math.trunc(Math.abs(offset / 60));
+  const minutes = Math.trunc(Math.abs(offset % 60));
+  return `${sign}${pad(hours)}:${pad(minutes)}`;
+}
+
+function pad(value: number, width = 2): string {
+  return String(value).padStart(width, '0');
 }
 
 export default CronDate;

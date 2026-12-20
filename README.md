@@ -303,7 +303,7 @@ console.log(
 
 ### Timezone Support
 
-The library provides robust timezone support using Luxon, handling DST transitions correctly:
+The library provides robust timezone support, handling DST transitions correctly:
 
 ```typescript
 import { CronExpressionParser } from 'cron-parser';

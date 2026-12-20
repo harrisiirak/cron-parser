@@ -54,7 +54,6 @@ cron-parser is a pure parsing and date-calculation library. It parses cron expre
 
 **Out of scope:**
 
-- Vulnerabilities in dependencies such as [luxon](https://github.com/moment/luxon) - report those upstream, though please do open an advisory here if cron-parser needs to ship a version bump
 - Incorrect schedules, wrong DST handling, or other correctness bugs with no security impact - these are normal [bug reports](https://github.com/harrisiirak/cron-parser/issues/new?template=bug_report.md)
 - Slow iteration over expressions you control that are valid but expensive (for example stepping across many years) - see the hardening notes below
 - Anything that requires the attacker to already control the host process or its dependencies

@@ -31,13 +31,9 @@
     "LICENSE",
     "README.md"
   ],
-  "dependencies": {
-    "luxon": "^3.7.2"
-  },
   "devDependencies": {
     "@tsd/typescript": "^6.0.3",
     "@types/jest": "^30.0.0",
-    "@types/luxon": "^3.7.6",
     "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
