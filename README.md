@@ -43,6 +43,7 @@ npm install cron-parser
 | `-`       | Range of values           | `1-5 * * * *` (every minute from 1 through 5)                          |
 | `/`       | Step values               | `*/5 * * * *` (every 5th minute)                                       |
 | `L`       | Last day of month/week    | `0 0 L * *` (midnight on last day of month)                            |
+| `LW`      | Last weekday of month     | `0 0 LW * *` (midnight on last Mon-Fri day of month)                   |
 | `#`       | Nth day of month          | `0 0 * * 1#1` (first Monday of month)                                  |
 | `H`       | Randomized value          | `H * * * *` (every n minute where n is randomly picked within [0, 59]) |
 
@@ -274,6 +275,9 @@ const mixedWeekdays = CronExpressionParser.parse('0 0 0 * * 1,3L');
 
 // Last day of every month
 const lastDay = CronExpressionParser.parse('0 0 L * *');
+
+// Last weekday (Monday to Friday) of every month
+const lastWeekday = CronExpressionParser.parse('0 0 LW * *');
 ```
 
 ### Using Iterator

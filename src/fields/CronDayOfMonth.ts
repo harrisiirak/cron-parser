@@ -4,7 +4,7 @@ import { CronChars, CronMax, CronMin, DayOfMonthRange, MonthRange } from './type
 
 const MIN_DAY = 1;
 const MAX_DAY = 31;
-const DAY_CHARS = Object.freeze(['L']) as CronChars[];
+const DAY_CHARS = Object.freeze(['L', 'LW']) as CronChars[];
 
 /**
  * Represents the "day of the month" field within a cron expression.
@@ -51,7 +51,7 @@ export class CronDayOfMonth extends CronField {
     return DAY_CHARS;
   }
   static get validChars(): RegExp {
-    return /^(?:[?,*\dLH/-]|H\(\d+-\d+\))+$/;
+    return /^(?:[?,*\dLWH/-]|H\(\d+-\d+\))+$/;
   }
   /**
    * CronDayOfMonth constructor. Initializes the "day of the month" field with the provided values.

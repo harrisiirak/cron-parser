@@ -465,6 +465,10 @@ export class CronExpressionParser {
       } else {
         if (CronExpressionParser.#isValidConstraintChar(constraints, result)) {
           stack.push(result);
+        } else if (typeof result === 'string' && /[a-z]/i.test(result)) {
+          // e.g. `15W` in the day of month field: only `LW` is supported,
+          // and parseInt would otherwise silently read it as 15
+          throw new Error(`Constraint error, got value ${result} expected range ${constraints.min}-${constraints.max}`);
         } else {
           const v = parseInt(result.toString(), 10);
           const isValid = v >= constraints.min && v <= constraints.max;
