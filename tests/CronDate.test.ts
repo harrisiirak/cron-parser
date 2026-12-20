@@ -279,6 +279,12 @@ describe('CronDate', () => {
     expect(date1.getSeconds()).toEqual(59);
   });
 
+  test('subtractDay from a fractional-millisecond timestamp before 1970 steps back one day', () => {
+    const date1 = new CronDate(-86400000.5, 'UTC');
+    date1.subtractDay();
+    expect(date1.toISOString()).toEqual('1969-12-30T23:59:59.000Z');
+  });
+
   test('addMonth from December rolls into January of the next year', () => {
     const date1 = new CronDate(new Date('2021-12-15T10:00:00.000-00:00'), 'UTC');
     date1.addMonth();
