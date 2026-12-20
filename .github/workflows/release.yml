@@ -11,6 +11,13 @@ on:
           - patch
           - minor
           - major
+          - premajor
+          - prerelease
+      preid:
+        description: Prerelease identifier (alpha, beta, or rc; required for premajor, blank keeps current on prerelease)
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: release
@@ -26,9 +33,49 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Resolve release channel
+        id: channel
+        env:
+          REF: ${{ github.ref }}
+          BUMP: ${{ inputs.bump }}
+          PREID: ${{ inputs.preid }}
+        run: |
+          case "$REF" in
+            refs/heads/master) BRANCH=master; DIST_TAG=latest; PRERELEASE=false ;;
+            refs/heads/v6) BRANCH=v6; DIST_TAG=next; PRERELEASE=true ;;
+            *) echo "::error::Releases run only from master or v6, not $REF"; exit 1 ;;
+          esac
+          case "$BUMP" in
+            patch|minor|major) IS_PRE_BUMP=false ;;
+            premajor|prerelease) IS_PRE_BUMP=true ;;
+            *) echo "::error::Unsupported bump: $BUMP"; exit 1 ;;
+          esac
+          if [ "$PRERELEASE" != "$IS_PRE_BUMP" ]; then
+            echo "::error::$BRANCH releases need a $([ "$PRERELEASE" = true ] && echo premajor or prerelease || echo patch, minor or major) bump, not $BUMP"
+            exit 1
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            if [ "$BUMP" = premajor ] && [ -z "$PREID" ]; then
+              echo "::error::preid is required for premajor bumps (alpha, beta, or rc)"
+              exit 1
+            fi
+            if [ -n "$PREID" ] && ! [[ "$PREID" =~ ^(alpha|beta|rc)$ ]]; then
+              echo "::error::Invalid preid '$PREID': must be alpha, beta, or rc"
+              exit 1
+            fi
+          elif [ -n "$PREID" ]; then
+            echo "::error::preid is only valid for prerelease branches, not $BRANCH"
+            exit 1
+          fi
+          {
+            echo "branch=$BRANCH"
+            echo "dist_tag=$DIST_TAG"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -40,19 +87,55 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Bump version
-        run: npm version ${{ inputs.bump }} --no-git-tag-version
+        env:
+          BUMP: ${{ inputs.bump }}
+          PREID: ${{ inputs.preid }}
+          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
+        run: |
+          PREV="$(node -p "require('./package.json').version")"
+          if [ "$PRERELEASE" = true ] && [ -n "$PREID" ]; then
+            npm version "$BUMP" --preid="$PREID" --no-git-tag-version
+          else
+            npm version "$BUMP" --no-git-tag-version
+          fi
+          NEXT="$(node -p "require('./package.json').version")"
+          if [ "$PRERELEASE" = true ]; then
+            if [[ ! "$NEXT" =~ ^6\.0\.0-(alpha|beta|rc)\.[0-9]+$ ]]; then
+              echo "::error::Expected 6.0.0-(alpha|beta|rc).N on v6, got $NEXT (from $PREV)"
+              exit 1
+            fi
+            NEXT_CH="${BASH_REMATCH[1]}"
+            if [[ "$PREV" =~ ^6\.0\.0-(alpha|beta|rc)\. ]] && [[ "$NEXT_CH" < "${BASH_REMATCH[1]}" ]]; then
+              echo "::error::Cannot downgrade prerelease from $PREV to $NEXT"
+              exit 1
+            fi
+          fi
       - name: Generate release notes
         id: notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TAGS="$(git -c versionsort.suffix=- tag --merged HEAD --sort=-v:refname 'v[0-9]*.[0-9]*.[0-9]*')"
+          if [ "$PRERELEASE" = true ]; then
+            PREV_TAG="$(printf '%s\n' "$TAGS" | awk 'NR==1 { print }')"
+          else
+            PREV_TAG="$(printf '%s\n' "$TAGS" | awk '!/\-/ && !seen++ { print }')"
+          fi
+          ARGS=(
+            -f "tag_name=v$VERSION"
+            -f "target_commitish=${{ github.sha }}"
+          )
+          if [ -n "$PREV_TAG" ]; then
+            ARGS+=(-f "previous_tag_name=$PREV_TAG")
+          fi
           gh api "repos/${{ github.repository }}/releases/generate-notes" \
-            -f tag_name="v$VERSION" \
-            -f target_commitish=master \
+            "${ARGS[@]}" \
             --jq .body > /tmp/release-notes.md
       - name: Update changelog
+        if: steps.channel.outputs.prerelease != 'true'
         run: |
           VERSION="${{ steps.notes.outputs.version }}"
           {
@@ -70,22 +153,35 @@ jobs:
           git add package.json package-lock.json CHANGELOG.md
           git commit -m "chore: bump version"
           git tag "v${{ steps.notes.outputs.version }}"
-      - name: Verify master has not moved
+      - name: Verify the release branch has not moved
+        env:
+          BRANCH: ${{ steps.channel.outputs.branch }}
+          DISPATCH_SHA: ${{ github.sha }}
         run: |
-          git fetch origin master
-          git merge-base --is-ancestor origin/master HEAD
+          git fetch origin "refs/heads/$BRANCH"
+          REMOTE_SHA="$(git rev-parse FETCH_HEAD)"
+          if [ "$REMOTE_SHA" != "$DISPATCH_SHA" ]; then
+            echo "::error::$BRANCH moved from $DISPATCH_SHA to $REMOTE_SHA"
+            exit 1
+          fi
       - name: Publish to npm
-        run: npm publish
+        run: npm publish --tag "${{ steps.channel.outputs.dist_tag }}"
       - name: Push
-        run: git push origin --atomic master "v${{ steps.notes.outputs.version }}"
+        env:
+          BRANCH: ${{ steps.channel.outputs.branch }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: git push origin --atomic "HEAD:refs/heads/$BRANCH" "refs/tags/v$VERSION"
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           gh release create "v${{ steps.notes.outputs.version }}"
+          --verify-tag
           --title "v${{ steps.notes.outputs.version }}"
           --notes-file /tmp/release-notes.md
+          ${{ steps.channel.outputs.prerelease == 'true' && '--prerelease' || '' }}
       - name: Comment on fixed issues
+        if: steps.channel.outputs.prerelease != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
