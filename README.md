@@ -432,6 +432,10 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Sponsoring
+
+To support the maintenance of cron-parser, sponsor it on [Ko-fi](https://ko-fi.com/harrisiirak) or [Patreon](https://www.patreon.com/harrisiirak).
+
 ## Security
 
 To report a security vulnerability, please follow the [Security Policy](SECURITY.md) rather than opening a public issue.
