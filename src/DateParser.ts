@@ -1,21 +1,12 @@
 import { TimeZone } from './TimeZone';
 
-/** Milliseconds in one 24-hour day. */
 const MS_PER_DAY = 86_400_000;
-
-/** Largest timestamp in milliseconds since 1970-01-01T00:00:00Z supported by Date, on either side of zero. */
 const MAX_TIMESTAMP_MS = 8.64e15;
-
-/** Days in each calendar month of a common (non-leap) year, indexed 0 for January through 11 for December. */
 const COMMON_YEAR_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-/** Short English weekday names ordered Monday (index 0) through Sunday (index 6). */
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/** Short English month names ordered January (index 0) through December (index 11). */
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** Minutes east of UTC for accepted RFC 2822 obsolete zone abbreviations. `UT` is not accepted. */
+// Accepted RFC 2822 obsolete zone abbreviations in minutes east of UTC (UT is intentionally excluded)
 const OBSOLETE_OFFSETS: Partial<Record<string, number>> = {
   GMT: 0,
   EDT: -240,
@@ -28,132 +19,63 @@ const OBSOLETE_OFFSETS: Partial<Record<string, number>> = {
   PST: -480,
 };
 
-/** Pattern source for a time zone identifier with up to three slash-separated segments (first segment has no digits; passed to `TimeZone.iana`). */
 const IANA_NAME = /[A-Za-z_+-]{1,256}(?::?\/[A-Za-z0-9_+-]{1,256}(?:\/[A-Za-z0-9_+-]{1,256})?)?/.source;
-
-/** Pattern source for a UTC offset (`Z`, `z`, `±HH`, `±HHMM`, or `±HH:MM`) producing three capture groups. */
 const OFFSET = /(?:([Zz])|([+-]\d\d)(?::?(\d\d))?)/.source;
-
-/** Pattern source for a time of day (`HH`, optional `MM`, `SS`, and fractional digits) producing four capture groups. */
 const TIME_OF_DAY = /(\d\d)(?::?(\d\d)(?::?(\d\d)(?:[.,](\d{1,30}))?)?)?/.source;
-
-/** Pattern source for an optional ISO offset and/or bracketed zone identifier producing four capture groups. */
 const ISO_ZONE = `(?:${OFFSET}?(?:\\[(${IANA_NAME})\\])?)?`;
-
-/** Pattern source for an ISO time of day followed by an optional ISO zone. */
 const ISO_TIME_ONLY = `${TIME_OF_DAY}${ISO_ZONE}`;
-
-/** Pattern source for an optional `T`/`t`-prefixed ISO time and zone section. */
 const ISO_TIME = `(?:[Tt]${ISO_TIME_ONLY})?`;
-
-/** Pattern source for an ISO calendar date (`YYYY` or `±YYYYYY`, optional month and day). */
 const ISO_YMD = /([+-]\d{6}|\d{4})(?:-?(\d\d)(?:-?(\d\d))?)?/.source;
-
-/** Pattern source for an ISO week date (`YYYY-Www` with optional weekday). */
 const ISO_WEEK = /(\d{4})-?W(\d\d)(?:-?(\d))?/.source;
-
-/** Pattern source for an ISO ordinal date (`YYYY-DDD`). */
 const ISO_ORDINAL = /(\d{4})-?(\d{3})/.source;
-
-/** Pattern source for an SQL calendar date (`YYYY-MM-DD`). */
 const SQL_YMD = /(\d{4})-(\d\d)-(\d\d)/.source;
-
-/** Pattern source for an SQL time of day followed by an optional offset or trailing zone identifier. */
 const SQL_TIME_ONLY = `${TIME_OF_DAY} ?(?:${OFFSET}|(${IANA_NAME}))?`;
 
-/** Anchored ISO 8601 calendar date and optional time pattern. */
 const ISO_YMD_RE = new RegExp(`^${ISO_YMD}${ISO_TIME}$`);
-
-/** Anchored ISO 8601 week date and optional time pattern. */
 const ISO_WEEK_RE = new RegExp(`^${ISO_WEEK}${ISO_TIME}$`);
-
-/** Anchored ISO 8601 ordinal date and optional time pattern. */
 const ISO_ORDINAL_RE = new RegExp(`^${ISO_ORDINAL}${ISO_TIME}$`);
-
-/** Anchored ISO 8601 time-only pattern. */
 const ISO_TIME_ONLY_RE = new RegExp(`^${ISO_TIME_ONLY}$`);
-
-/** Anchored SQL date and optional time pattern. */
 const SQL_YMD_RE = new RegExp(`^${SQL_YMD}(?: ${SQL_TIME_ONLY})?$`);
-
-/** Anchored SQL time-only pattern. */
 const SQL_TIME_ONLY_RE = new RegExp(`^${SQL_TIME_ONLY}$`);
-
-/** Anchored RFC 2822 date-time pattern accepting two-, three-, or four-digit years (applied after comment and whitespace cleanup). */
 const RFC_2822_RE =
   /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s)?(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s(\d{2,4})\s(\d\d):(\d\d)(?::(\d\d))?\s(?:(UT|GMT|[ECMP][SD]T)|([Zz])|(?:([+-]\d\d)(\d\d)))$/;
-
-/** Anchored case-insensitive fixed-format date-time pattern, for example `Sun, 10 Mar 2024 12:00:00`. */
 const FIXED_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/i;
-
-/** Anchored HTTP RFC 1123 date-time pattern in GMT. */
 const HTTP_RFC_1123_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d\d):(\d\d):(\d\d) GMT$/;
-
-/** Anchored HTTP RFC 850 date-time pattern in GMT with a two-digit year. */
 const HTTP_RFC_850_RE =
   /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d\d) (\d\d):(\d\d):(\d\d) GMT$/;
-
-/** Anchored HTTP asctime date-time pattern (no zone suffix; interpreted in fixed UTC), for example `Tue Mar  5 12:00:00 2024`. */
 const HTTP_ASCII_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d\d) (\d\d):(\d\d):(\d\d) (\d{4})$/;
 
-/**
- * Unvalidated local time-of-day components extracted from a date string.
- */
 interface TimeOfDay {
-  /** Hour of day (valid range 0 to 23, or 24 when minute, second and millisecond are all 0). */
   hour: number;
-  /** Minute of hour (valid range 0 to 59). */
   minute: number;
-  /** Second of minute (valid range 0 to 59). */
   second: number;
-  /** Millisecond of second (valid range 0 to 999; may be 1000 before validation when long fractional digits round up). */
   millisecond: number;
 }
 
-/**
- * Date fields extracted from one format before computing local midnight in milliseconds.
- */
 type DateParts =
   | { kind: 'calendar'; year?: number; month?: number; day?: number; weekday?: number }
   | { kind: 'ordinal'; year: number; ordinal: number }
   | { kind: 'week'; weekYear: number; weekNumber: number; weekday: number };
 
-/**
- * Intermediate fields extracted by a single format reader before validation and time-zone conversion.
- */
 interface ParsedParts {
-  /** Parsed calendar, ordinal, or ISO week date fields. */
   date: DateParts;
-  /** Parsed local time-of-day fields. */
   time: TimeOfDay;
-  /** Time zone written in or implied by the format, or `null` when the caller's display zone applies. */
   zone: TimeZone | null;
 }
 
-/**
- * A parsed date string converted to a UTC timestamp, the settled offset in minutes, and the time zone used.
- */
 export interface ParsedDate {
-  /** UTC timestamp in milliseconds since 1970-01-01T00:00:00Z within `[-8.64e15, 8.64e15]`; may be fractional. */
   timestamp: number;
-  /** Offset in minutes east of UTC settled on during conversion; may differ from `zone.offset(timestamp)` across an offset change. */
   offset: number;
-  /** Time zone the string was interpreted in (either written/implied by the string or the caller's display zone). */
   zone: TimeZone;
 }
 
 /**
- * Static parser for date strings across five formats tried in strict order:
- * ISO 8601, RFC 2822, SQL, fixed (for example `Sun, 10 Mar 2024 12:00:00`), and HTTP (RFC 1123, RFC 850, asctime).
+ * Parses date strings across ISO 8601, RFC 2822, SQL, fixed (`EEE, d MMM yyyy HH:mm:ss`), and HTTP formats.
  */
 export class DateParser {
-  /**
-   * Format readers in order: ISO 8601, RFC 2822, SQL, fixed, and HTTP.
-   * Each reader calls class-qualified static methods so it can be called without a `this` receiver.
-   */
   static readonly #readers: readonly ((text: string) => ParsedParts | null)[] = [
     DateParser.#readIso,
     DateParser.#readRfc2822,
@@ -163,14 +85,12 @@ export class DateParser {
   ];
 
   /**
-   * Parses `text` by trying ISO 8601, RFC 2822, SQL, fixed, and HTTP formats in order. When a format matches
-   * syntactically but fails date, time, or range validation, parsing continues to later formats. `displayZone`
-   * is used as the interpretation zone when the string names no zone or offset and the format implies none.
-   * The returned `offset` is the value `TimeZone.prototype.resolveLocalTime` settled on.
+   * Parses `text` by trying supported date formats in order, falling back to `displayZone`
+   * when the string specifies no zone or offset.
    *
    * @param {string} text - Raw date or time string to parse.
    * @param {TimeZone} displayZone - Fallback time zone when the string carries no zone or offset.
-   * @returns {ParsedDate | null} UTC timestamp, settled offset and zone, or `null` if no format accepts `text`.
+   * @returns {ParsedDate | null} UTC timestamp, settled offset, and zone, or `null` if unparseable.
    */
   static parse(text: string, displayZone: TimeZone): ParsedDate | null {
     for (const read of DateParser.#readers) {
@@ -186,12 +106,10 @@ export class DateParser {
   }
 
   /**
-   * Reads an ISO 8601 calendar, week, ordinal, or time-only string. For week dates, a string whose week year,
-   * week number and weekday are all zero or omitted (such as `0000-W00`) falls back to an empty calendar date
-   * that defaults to today in the interpretation zone.
+   * Reads an ISO 8601 calendar, week, ordinal, or time-only string.
    *
    * @param {string} text - Candidate ISO 8601 string.
-   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an unrecognized zone.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
    * @private
    */
   static #readIso(text: string): ParsedParts | null {
@@ -232,10 +150,10 @@ export class DateParser {
   }
 
   /**
-   * Reads an SQL date-time or time-only string with an optional offset or trailing time zone identifier.
+   * Reads an SQL date-time or time-only string with an optional offset or zone identifier.
    *
    * @param {string} text - Candidate SQL string.
-   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an unrecognized zone.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
    * @private
    */
   static #readSql(text: string): ParsedParts | null {
@@ -257,11 +175,10 @@ export class DateParser {
   }
 
   /**
-   * Reads an RFC 2822 date-time string after removing comments and collapsing whitespace. Always returns a
-   * fixed-offset zone (keeping `-0` for `-0000`); `UT` is not accepted.
+   * Reads an RFC 2822 date-time string into calendar parts with a fixed-offset zone.
    *
    * @param {string} text - Candidate RFC 2822 string.
-   * @returns {ParsedParts | null} Extracted parts with a fixed zone, or `null` if `text` does not match or uses `UT`.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
    * @private
    */
   static #readRfc2822(text: string): ParsedParts | null {
@@ -285,11 +202,10 @@ export class DateParser {
   }
 
   /**
-   * Reads the case-insensitive fixed date format (for example `Sun, 10 Mar 2024 12:00:00`) without a zone
-   * suffix, leaving `zone` as `null` so the caller's display zone applies.
+   * Reads the fixed date format (`EEE, d MMM yyyy HH:mm:ss`) without a zone suffix.
    *
    * @param {string} text - Candidate fixed-format date string.
-   * @returns {ParsedParts | null} Extracted parts with `zone: null`, or `null` if `text` does not match.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
    * @private
    */
   static #readFixed(text: string): ParsedParts | null {
@@ -302,10 +218,10 @@ export class DateParser {
   }
 
   /**
-   * Reads an HTTP date string in RFC 1123, RFC 850, or asctime form, always interpreted in fixed UTC (`+0`).
+   * Reads an HTTP date string (RFC 1123, RFC 850, or asctime) in fixed UTC.
    *
    * @param {string} text - Candidate HTTP date string.
-   * @returns {ParsedParts | null} Extracted parts with fixed `+0` zone, or `null` if `text` does not match.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
    * @private
    */
   static #readHttp(text: string): ParsedParts | null {
@@ -323,10 +239,10 @@ export class DateParser {
   }
 
   /**
-   * Builds calendar `ParsedParts` from raw regex capture groups extracted by RFC 2822, fixed, or HTTP patterns.
+   * Builds calendar `ParsedParts` from raw regex capture groups.
    *
    * @param {object} tokens - Raw capture groups for calendar date and time tokens.
-   * @param {TimeZone | null} zone - Time zone for the format, or `null` for display zone fallback.
+   * @param {TimeZone | null} zone - Parsed zone, or `null` to fall back to the display zone.
    * @returns {ParsedParts} Converted numeric date and time fields paired with `zone`.
    * @private
    */
@@ -356,12 +272,10 @@ export class DateParser {
   }
 
   /**
-   * Attaches time-of-day and zone fields from regex captures onto `date`. Expects four time capture groups
-   * starting at `timeIndex` (`timeIndex`: hour, `timeIndex + 1`: minute, `timeIndex + 2`: second,
-   * `timeIndex + 3`: fraction) followed immediately by the four zone capture groups at `timeIndex + 4`.
+   * Attaches time-of-day and zone captures starting at `timeIndex` onto `date`.
    *
-   * @param {DateParts} date - Date fields already extracted from the match.
-   * @param {RegExpExecArray} match - Regex execution result containing time and zone capture groups.
+   * @param {DateParts} date - Extracted date fields.
+   * @param {RegExpExecArray} match - Regex execution result containing time and zone captures.
    * @param {number} timeIndex - Capture group index of the hour token.
    * @returns {ParsedParts | null} Complete parts, or `null` if a written zone identifier is unrecognized.
    * @private
@@ -379,14 +293,11 @@ export class DateParser {
   }
 
   /**
-   * Extracts a time zone written in an ISO or SQL match starting at capture group `zoneIndex`: `zoneIndex` is
-   * the `Z`/`z` marker, `zoneIndex + 1` is the signed offset hour, `zoneIndex + 2` is the optional offset
-   * minute, and `zoneIndex + 3` is the zone identifier resolved through `TimeZone.iana`. A named zone takes
-   * precedence over an offset; a signed zero offset reads as `+0`.
+   * Extracts a time zone or offset starting at capture group `zoneIndex`.
    *
-   * @param {RegExpExecArray} match - Regex execution result containing zone capture groups.
+   * @param {RegExpExecArray} match - Regex execution result containing zone captures.
    * @param {number} zoneIndex - Capture group index of the `Z` marker.
-   * @returns {TimeZone | null | undefined} The parsed zone, `null` if none was written, or `undefined` if a written zone identifier is unrecognized.
+   * @returns {TimeZone | null | undefined} Parsed zone, `null` if omitted, or `undefined` if unrecognized.
    * @private
    */
   static #writtenZone(match: RegExpExecArray, zoneIndex: number): TimeZone | null | undefined {
@@ -406,15 +317,11 @@ export class DateParser {
   }
 
   /**
-   * Validates `parts` and converts them to a `ParsedDate` in `parts.zone ?? displayZone`. Uses the zone's
-   * offset at `Date.now()` as the initial offset estimate, builds the local timestamp with the year 0 to 99
-   * correction, settles the UTC timestamp and offset via `TimeZone.prototype.resolveLocalTime`, checks the
-   * timestamp lies within `[-8.64e15, 8.64e15]`, and verifies any explicit calendar weekday against the local
-   * date produced by the settled offset.
+   * Validates `parts` and resolves them to a UTC timestamp, settled offset, and zone.
    *
-   * @param {ParsedParts} parts - Intermediate date, time, and zone fields to validate and convert.
+   * @param {ParsedParts} parts - Intermediate date, time, and zone fields.
    * @param {TimeZone} displayZone - Fallback time zone when `parts.zone` is `null`.
-   * @returns {ParsedDate | null} UTC timestamp, settled offset and zone, or `null` if invalid or out of range.
+   * @returns {ParsedDate | null} Resolved date, or `null` if invalid or out of Date range.
    * @private
    */
   static #toParsedDate(parts: ParsedParts, displayZone: TimeZone): ParsedDate | null {
@@ -460,15 +367,11 @@ export class DateParser {
   }
 
   /**
-   * Computes local midnight in milliseconds for a calendar date. Missing year, month, or day fields default to
-   * today's local date when no year is given, or to month 1 / day 1 when a year is given. When the computed
-   * local midnight falls outside the supported `Date` range `[-8.64e15, 8.64e15]` (for example `+275760-09-14`
-   * or `-271821-04-19`) or is not finite, `toLocalTimestamp` returns `NaN`, which `#toParsedDate` treats as a
-   * rejected string (`null`).
+   * Computes local midnight in milliseconds for a calendar date, defaulting missing fields to today or day 1.
    *
    * @param {Extract<DateParts, { kind: 'calendar' }>} date - Calendar date fields.
-   * @param {number} localNowMs - Current UTC timestamp shifted by the zone offset so its UTC fields match the zone's current local date.
-   * @returns {number | null} Local midnight in milliseconds, `NaN` when the computed local midnight is outside the `Date` range or not finite, or `null` if month or day is out of range.
+   * @param {number} localNowMs - Current UTC timestamp shifted by the zone offset.
+   * @returns {number | null} Local midnight in milliseconds, or `null` if month or day is out of range.
    * @private
    */
   static #calendarStart(date: Extract<DateParts, { kind: 'calendar' }>, localNowMs: number): number | null {
@@ -484,11 +387,11 @@ export class DateParser {
   }
 
   /**
-   * Computes local midnight in milliseconds for an ISO ordinal date (`year` and 1-based day of year).
+   * Computes local midnight in milliseconds for an ISO ordinal date.
    *
    * @param {number} year - Full calendar year.
-   * @param {number} ordinal - One-based day of year (1 to 365, or 366 in a leap year).
-   * @returns {number | null} Local midnight in milliseconds, or `null` if `ordinal` is out of range for `year`.
+   * @param {number} ordinal - One-based day of year.
+   * @returns {number | null} Local midnight in milliseconds, or `null` if out of range.
    * @private
    */
   static #ordinalStart(year: number, ordinal: number): number | null {
@@ -502,9 +405,9 @@ export class DateParser {
    * Computes local midnight in milliseconds for an ISO week date.
    *
    * @param {number} weekYear - ISO week-numbering year.
-   * @param {number} weekNumber - ISO week number (1 to 52, or 53 in a 53-week year).
+   * @param {number} weekNumber - ISO week number (1 to 52 or 53).
    * @param {number} weekday - ISO weekday (1 for Monday through 7 for Sunday).
-   * @returns {number | null} Local midnight in milliseconds, or `null` if `weekNumber` or `weekday` is out of range.
+   * @returns {number | null} Local midnight in milliseconds, or `null` if out of range.
    * @private
    */
   static #weekStart(weekYear: number, weekNumber: number, weekday: number): number | null {
@@ -518,11 +421,10 @@ export class DateParser {
 }
 
 /**
- * Strips parenthesized RFC 2822 comments, replaces newlines and tabs with spaces, collapses repeated whitespace,
- * and trims surrounding whitespace.
+ * Strips parenthesized RFC 2822 comments and normalizes whitespace.
  *
  * @param {string} text - Raw RFC 2822 candidate string.
- * @returns {string} Cleaned string ready for `RFC_2822_RE`.
+ * @returns {string} Cleaned string.
  */
 function cleanRfc2822(text: string): string {
   return text
@@ -532,10 +434,9 @@ function cleanRfc2822(text: string): string {
 }
 
 /**
- * Converts signed offset hour and optional minute tokens into minutes east of UTC. A leading minus sign (even
- * on `-00`) negates the minutes too; minute values above 59 are accepted as written.
+ * Converts signed offset hour and optional minute tokens into minutes east of UTC.
  *
- * @param {string} hourText - Signed two-digit hour token (e.g. `'+02'`, `'-05'`, `'-00'`).
+ * @param {string} hourText - Signed two-digit hour token.
  * @param {string | undefined} minuteText - Optional two-digit minute token.
  * @returns {number} Signed offset in minutes east of UTC (may be `-0`).
  */
@@ -547,16 +448,13 @@ function signedOffset(hourText: string, minuteText: string | undefined): number 
 }
 
 /**
- * Converts optional string time tokens into an unvalidated `TimeOfDay`, defaulting omitted fields to 0 and
- * computing milliseconds as `Math.floor(parseFloat('0.' + fraction) * 1000)`. When a long run of trailing nines
- * (for example `9999999999999999999`) rounds up to `1` in floating-point parsing before the floor, `millisecond`
- * is `1000`, which `isValidTimeOfDay` then rejects so `DateParser.parse` returns `null`.
+ * Converts optional time tokens into an unvalidated `TimeOfDay`.
  *
  * @param {string} [hour] - Hour token.
  * @param {string} [minute] - Minute token.
  * @param {string} [second] - Second token.
- * @param {string} [fraction] - Fractional-second digit string without leading decimal point.
- * @returns {TimeOfDay} Unvalidated numeric time-of-day fields (millisecond may be `1000`).
+ * @param {string} [fraction] - Fractional-second digits without leading decimal point.
+ * @returns {TimeOfDay} Unvalidated numeric time-of-day fields.
  */
 function parseTimeOfDay(hour?: string, minute?: string, second?: string, fraction?: string): TimeOfDay {
   return {
@@ -568,8 +466,7 @@ function parseTimeOfDay(hour?: string, minute?: string, second?: string, fractio
 }
 
 /**
- * Expands a two-digit year using cutoff 60 (`00` to `60` -> 2000 to 2060, `61` to `99` -> 1961 to 1999) and
- * returns three- or four-digit year strings unchanged as base-10 integers.
+ * Expands a two-digit year using cutoff 60 (`00`–`60` -> 2000–2060, `61`–`99` -> 1961–1999).
  *
  * @param {string} text - Two-, three-, or four-digit year token.
  * @returns {number} Full year number.
@@ -586,38 +483,37 @@ function expandYear(text: string): number {
  * Parses an optional base-10 integer token.
  *
  * @param {string | undefined} text - Digit string or `undefined`.
- * @returns {number | undefined} Parsed integer, or `undefined` when `text` is `undefined`.
+ * @returns {number | undefined} Parsed integer, or `undefined`.
  */
 function parseOptionalInt(text: string | undefined): number | undefined {
   return text === undefined ? undefined : parseInt(text, 10);
 }
 
 /**
- * Resolves a three-letter English month name (case-insensitive) to a one-based month number (1 to 12).
+ * Resolves a three-letter English month name (case-insensitive) to a 1-based month number.
  *
  * @param {string} name - Short English month name.
- * @returns {number} One-based month number (1 to 12), or 0 if not found.
+ * @returns {number} One-based month number (1 to 12), or 0 if unmatched.
  */
 function monthNumber(name: string): number {
   return SHORT_MONTHS.findIndex((month) => month.toLowerCase() === name.toLowerCase()) + 1;
 }
 
 /**
- * Resolves a short or long English weekday name (case-insensitive) to an ISO weekday number (Monday 1 to Sunday 7).
+ * Resolves an English weekday name (case-insensitive) to an ISO weekday number (Monday 1 to Sunday 7).
  *
  * @param {string} name - Short or long English weekday name.
- * @returns {number} ISO weekday number (1 to 7), or 0 if not found.
+ * @returns {number} ISO weekday number (1 to 7), or 0 if unmatched.
  */
 function weekdayNumber(name: string): number {
   return SHORT_DAYS.findIndex((day) => day.toLowerCase() === name.slice(0, 3).toLowerCase()) + 1;
 }
 
 /**
- * Returns the number of ISO weeks in `year`: 53 when 1 January is a Thursday, or a Wednesday in a leap year,
- * otherwise 52 (also returns 52 if `year` is outside the `Date` range).
+ * Returns the number of ISO weeks in `year` (52 or 53).
  *
- * @param {number} year - Calendar year within the `Date` range.
- * @returns {number} Either 52 or 53.
+ * @param {number} year - Calendar year.
+ * @returns {number} 52 or 53.
  */
 function weeksInYear(year: number): number {
   const jan1 = new Date(toLocalTimestamp(year, 0, 1)).getUTCDay();
@@ -625,19 +521,16 @@ function weeksInYear(year: number): number {
 }
 
 /**
- * Converts local date and time fields to milliseconds encoded as UTC. For years 0 through 99, applies
- * `new Date(ms).setUTCFullYear(year, month0, day)` to the `Date.UTC` result to undo `Date.UTC`'s 1900 mapping
- * (so `day` carries across months and years, while a time rollover such as `hour = 24` does not advance the
- * date).
+ * Converts local date and time fields to UTC-encoded milliseconds, preserving years 0 to 99.
  *
- * @param {number} year - Full year (may be negative or in 0 to 99).
+ * @param {number} year - Full year.
  * @param {number} month0 - Zero-based month (0 to 11).
- * @param {number} day - Day of month (or day offset from the first of `month0`).
+ * @param {number} day - Day of month.
  * @param {number} [hour=0] - Hour of day.
  * @param {number} [minute=0] - Minute of hour.
  * @param {number} [second=0] - Second of minute.
  * @param {number} [millisecond=0] - Millisecond of second.
- * @returns {number} Local timestamp in milliseconds, or `NaN` if outside the `Date` range.
+ * @returns {number} Local timestamp in milliseconds, or `NaN` if outside the Date range.
  */
 function toLocalTimestamp(
   year: number,
@@ -656,8 +549,7 @@ function toLocalTimestamp(
 }
 
 /**
- * Checks whether `time` holds valid time-of-day bounds: hours 0 to 23 (or 24:00:00.000), minutes 0 to 59,
- * seconds 0 to 59, and milliseconds 0 to 999.
+ * Checks whether `time` is within valid time-of-day bounds (`00:00:00.000` to `24:00:00.000`).
  *
  * @param {TimeOfDay} time - Time-of-day fields to validate.
  * @returns {boolean} True when all fields are in range.
@@ -669,7 +561,7 @@ function isValidTimeOfDay(time: TimeOfDay): boolean {
 }
 
 /**
- * Returns the number of calendar days in one-based `month` (1 to 12) of `year`.
+ * Returns the number of calendar days in one-based `month` of `year`.
  *
  * @param {number} year - Full calendar year.
  * @param {number} month - One-based month (1 to 12).
@@ -690,11 +582,10 @@ function isLeapYear(year: number): boolean {
 }
 
 /**
- * Computes the ISO weekday (Monday 1 to Sunday 7) for a local timestamp encoded as UTC milliseconds, or `NaN`
- * when `localMs` is outside the `Date` range.
+ * Computes the ISO weekday (Monday 1 to Sunday 7) for a local timestamp encoded as UTC milliseconds.
  *
- * @param {number} localMs - Local timestamp in milliseconds since 1970-01-01T00:00:00Z.
- * @returns {number} ISO weekday number (1 to 7), or `NaN` when `localMs` is outside the `Date` range.
+ * @param {number} localMs - Local timestamp in milliseconds.
+ * @returns {number} ISO weekday number (1 to 7), or `NaN` if outside the Date range.
  */
 function isoWeekdayAt(localMs: number): number {
   return ((new Date(localMs).getUTCDay() + 6) % 7) + 1;
