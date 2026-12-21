@@ -72,14 +72,17 @@ export class CronDate {
     } else if (timestamp instanceof CronDate) {
       zone = CronDate.#zoneFor(tz, timestamp.#zone);
       instant = timestamp.#timestamp;
-      // A copy in the same zone keeps the offset its source holds, as the baseline's copy did.
-      stored = zone !== null && sameZone(zone, timestamp.#zone) ? timestamp.#current() : null;
+      // A copy into the source's own zone keeps the offset its source holds, as the baseline's copy did.
+      stored = zone === timestamp.#zone ? timestamp.#current() : null;
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
       this.#dstEnd = timestamp.#dstEnd;
     } else {
-      zone = getZone(tz);
-      ({ instant, stored } = zone === null ? { instant: NaN, stored: null } : CronDate.#readOf(timestamp, zone));
+      const requested = getZone(tz);
+      const read = requested === null ? null : CronDate.#readOf(timestamp, requested);
+      zone = read === null ? null : read.zone;
+      instant = read === null ? NaN : read.instant;
+      stored = read === null ? null : read.stored;
     }
 
     // NaN fails the range test too
@@ -92,33 +95,44 @@ export class CronDate {
   }
 
   /**
-   * The instant a Date, number or date string stands for, and the snapshot a string keeps. A string is read in
-   * the zone given, unless it names its own zone or offset. The snapshot keeps the offset the parse settled on,
-   * and only when the string is read in the zone it is shown in, as the baseline's setZone did.
+   * The instant a Date, number or date string stands for, the zone it is shown in, and the snapshot a string
+   * keeps. A string is read in the zone given, unless it names its own zone or offset. When that zone equals the
+   * zone given, the string keeps it, and the offset the parse settled on; otherwise the zone given is shown, as
+   * the baseline's setZone did.
    *
    * @param {Date | number | string} timestamp
-   * @param {Zone} zone - The zone to show the instant in.
-   * @returns {{instant: number, stored: Snapshot | null}} The instant, NaN when a string is not a date.
+   * @param {Zone} requested - The zone the constructor was given.
+   * @returns {{instant: number, zone: Zone, stored: Snapshot | null}} NaN as the instant when a string is not a date.
    * @private
    */
-  static #readOf(timestamp: Date | number | string, zone: Zone): { instant: number; stored: Snapshot | null } {
+  static #readOf(
+    timestamp: Date | number | string,
+    requested: Zone,
+  ): { instant: number; zone: Zone; stored: Snapshot | null } {
     if (timestamp instanceof Date) {
-      return { instant: timestamp.valueOf(), stored: null };
+      return { instant: timestamp.valueOf(), zone: requested, stored: null };
     }
     if (typeof timestamp === 'number') {
-      return { instant: timestamp, stored: null };
+      return { instant: timestamp, zone: requested, stored: null };
     }
-    const parsed = parseZonedDate(timestamp, zone);
+    const parsed = parseZonedDate(timestamp, requested);
     if (parsed === null) {
-      return { instant: NaN, stored: null };
+      return { instant: NaN, zone: requested, stored: null };
     }
-    const stored = sameZone(parsed.zone, zone) ? CronDate.#wallSnapshot(parsed.instant, parsed.offset) : null;
-    return { instant: parsed.instant, stored };
+    if (sameZone(parsed.zone, requested)) {
+      return {
+        instant: parsed.instant,
+        zone: parsed.zone,
+        stored: CronDate.#wallSnapshot(parsed.instant, parsed.offset),
+      };
+    }
+    return { instant: parsed.instant, zone: requested, stored: null };
   }
 
   /**
    * The zone a missing timestamp or a copy is shown in. An empty tz keeps the base zone. A tz naming the
-   * host's own zone keeps a system base zone, so a UTC host prints +00:00, not Z.
+   * host's own zone keeps a system base zone, so a UTC host prints +00:00, not Z. Any other tz equal to the
+   * base zone also keeps the base object, as the baseline's setZone kept its DateTime, so a negative zero stays.
    *
    * @param {string | undefined} tz - The tz given to the constructor.
    * @param {Zone} base - The source's zone, or the system zone for a missing timestamp.
@@ -132,7 +146,8 @@ export class CronDate {
     if (base.kind === 'system' && tz === new Intl.DateTimeFormat().resolvedOptions().timeZone) {
       return base;
     }
-    return getZone(tz);
+    const next = getZone(tz);
+    return next !== null && sameZone(next, base) ? base : next;
   }
 
   /**
@@ -845,20 +860,38 @@ export class CronDate {
   }
 
   /**
-   * Sets one wall-clock field. Setting the value the field already has changes nothing. Anything that is
-   * not a finite number throws, as on the baseline.
+   * A setter argument as the baseline's calendar set read it: null and undefined leave the field alone, and any
+   * other value is converted with Number. A boolean, an empty string, or a result that is not finite throws
+   * `Invalid unit value <value>`. A string or an object that converts to a finite number is accepted.
    *
-   * @param {Exclude<keyof WallFields, 'weekday'>} unit - The field to set.
-   * @param {number} value - The new value.
+   * @param {unknown} value - The argument as given.
+   * @returns {number | null} The number, or null when the argument leaves the field alone.
    * @private
    */
-  #set(unit: Exclude<keyof WallFields, 'weekday'>, value: number): void {
-    if (!Number.isFinite(value)) {
+  static #unitValue(value: unknown): number | null {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    const numeric = Number(value);
+    if (typeof value === 'boolean' || value === '' || !Number.isFinite(numeric)) {
       throw new Error(`Invalid unit value ${value}`);
     }
+    return numeric;
+  }
+
+  /**
+   * Sets one wall-clock field. Setting the value the field already has changes nothing. The argument is read
+   * before any arithmetic, as the baseline read it; see #unitValue.
+   *
+   * @param {Exclude<keyof WallFields, 'weekday'>} unit - The field to set.
+   * @param {unknown} value - The new value.
+   * @private
+   */
+  #set(unit: Exclude<keyof WallFields, 'weekday'>, value: unknown): void {
     const current = this.#current();
     if (current.wall[unit] !== value) {
-      this.#moveToKeepingOffset(this.#resolveSet(current, { [unit]: value }));
+      const unitValue = CronDate.#unitValue(value);
+      this.#moveToKeepingOffset(this.#resolveSet(current, unitValue === null ? {} : { [unit]: unitValue }));
     }
   }
 
@@ -883,9 +916,15 @@ export class CronDate {
    * @param d
    */
   setDay(d: number): void {
-    const { day, weekday } = this.#current().wall;
-    const isoWeekday = weekday === 0 ? 7 : weekday;
-    this.#set('day', day + (d - isoWeekday));
+    const current = this.#current();
+    const isoWeekday = current.wall.weekday === 0 ? 7 : current.wall.weekday;
+    if (isoWeekday === d) {
+      return;
+    }
+    // The argument is read before it is turned into a day of the month, as the baseline's weekday set read it.
+    const unitValue = CronDate.#unitValue(d);
+    const changes = unitValue === null ? {} : { day: current.wall.day + (unitValue - isoWeekday) };
+    this.#moveToKeepingOffset(this.#resolveSet(current, changes));
   }
 
   /**

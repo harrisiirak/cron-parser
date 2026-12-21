@@ -657,6 +657,24 @@ describe('CronDate', () => {
       expect(new CronDate('1970-01-01T00:00:00-00:00', 'UTC-0').getUTCOffset()).toBe(0);
     });
 
+    test('a negative zero copied into an equal zone keeps its sign through later arithmetic', () => {
+      const d = new CronDate(new CronDate(0, 'UTC-0'), 'UTC');
+      d.addSecond();
+      expect(d.getUTCOffset()).toBe(-0);
+    });
+
+    test('a positive zero copied into an equal zone keeps its sign through later arithmetic', () => {
+      const d = new CronDate(new CronDate(0, 'UTC'), 'UTC-0');
+      d.addSecond();
+      expect(d.getUTCOffset()).toBe(0);
+    });
+
+    test('a string read in the zone requested keeps the zone it was written with through later arithmetic', () => {
+      const d = new CronDate('1970-01-01T00:00:00Z', 'UTC-0');
+      d.addSecond();
+      expect(d.getUTCOffset()).toBe(0);
+    });
+
     test('a date argument is read through its value of', () => {
       class ValueDate extends Date {
         valueOf(): number {
@@ -761,6 +779,61 @@ describe('CronDate', () => {
 
     test('a setter value that is not a number is rejected', () => {
       expect(() => new CronDate(0, 'UTC').setSeconds(NaN)).toThrow('Invalid unit value NaN');
+    });
+
+    test('setting the weekday to a boolean is rejected before the weekday is applied', () => {
+      const d = new CronDate('2024-01-11T00:00:00Z', 'UTC');
+      expect(() => d.setDay(true as unknown as number)).toThrow('Invalid unit value true');
+      expect(d.toJSON()).toBe('2024-01-11T00:00:00.000Z');
+    });
+
+    test('setting the day to a boolean is rejected', () => {
+      expect(() => new CronDate('2024-01-11T00:00:00Z', 'UTC').setDate(false as unknown as number)).toThrow(
+        'Invalid unit value false',
+      );
+    });
+
+    test('setting the hour to null leaves the date alone', () => {
+      const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
+      d.setHours(null as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-11T12:34:56.000Z');
+    });
+
+    test('setting the year past the range of Date leaves no date', () => {
+      const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
+      d.setFullYear(300000);
+      expect(d.getTime()).toBeNaN();
+      expect(d.toJSON()).toBeNull();
+    });
+
+    test('setting the weekday a date already has changes nothing', () => {
+      const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
+      d.setDay(4);
+      expect(d.toJSON()).toBe('2024-01-11T12:34:56.000Z');
+    });
+
+    test('setting the weekday to null leaves the date alone', () => {
+      const d = new CronDate('2024-01-11T00:00:00Z', 'UTC');
+      d.setDay(null as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-11T00:00:00.000Z');
+    });
+
+    test('setting the hour to a numeric string reads it as a number', () => {
+      const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
+      d.setHours('5' as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-11T05:34:56.000Z');
+    });
+
+    test('setting the weekday to a numeric string moves to that day', () => {
+      const d = new CronDate('2024-01-11T00:00:00Z', 'UTC');
+      d.setDay('5' as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-12T00:00:00.000Z');
+    });
+
+    test('setting the day to an object with a value of reads that number', () => {
+      const d = new CronDate('2024-01-11T00:00:00Z', 'UTC');
+      d.setDate({ valueOf: () => 5 } as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-05T00:00:00.000Z');
     });
 
     test('setting the year near the Unix epoch keeps the fractional instant of the offset correction', () => {
