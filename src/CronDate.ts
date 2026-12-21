@@ -1,5 +1,17 @@
 import { TimeZone } from './TimeZone';
 import { DateParser } from './DateParser';
+import {
+  DAYS_IN_MONTH,
+  getDaysInMonth,
+  MAX_TIMESTAMP_MS,
+  MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  toLocalTimestamp,
+} from './utils/date';
+
+export { DAYS_IN_MONTH };
 
 export enum TimeUnit {
   Second = 'Second',
@@ -15,13 +27,6 @@ export enum DateMathOp {
   Subtract = 'Subtract',
 }
 
-export const DAYS_IN_MONTH: readonly number[] = Object.freeze([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
-
-const MS_PER_SECOND = 1000;
-const MS_PER_MINUTE = 60_000;
-const MS_PER_HOUR = 3_600_000;
-const MS_PER_DAY = 86_400_000;
-
 type StartUnit = TimeUnit.Minute | TimeUnit.Hour | TimeUnit.Day | TimeUnit.Month;
 
 const MS_PER_UNIT = {
@@ -29,9 +34,6 @@ const MS_PER_UNIT = {
   [TimeUnit.Hour]: MS_PER_HOUR,
   [TimeUnit.Day]: MS_PER_DAY,
 } as const;
-
-/** Largest timestamp in milliseconds since 1970-01-01T00:00:00Z supported by Date, on either side of zero. */
-const MAX_TIMESTAMP_MS = 8.64e15;
 
 /** Local date and time fields as shown in a zone. month runs 1 to 12; weekday runs 0 (Sunday) to 6. */
 interface LocalDateFields {
@@ -173,16 +175,6 @@ export class CronDate {
     }
     const resolved = TimeZone.from(tz);
     return resolved && resolved.equals(fallbackZone) ? fallbackZone : resolved;
-  }
-
-  /**
-   * Determines if the given year is a leap year.
-   * @param {number} year - The year to check
-   * @returns {boolean} - True if the year is a leap year, false otherwise
-   * @private
-   */
-  static #isLeapYear(year: number): boolean {
-    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   }
 
   /**
@@ -347,55 +339,11 @@ export class CronDate {
     let start: number;
     if (unit === TimeUnit.Month) {
       const shifted = new Date(local);
-      start = CronDate.#toLocalTimestamp(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1, 0, 0, 0, 0);
+      start = toLocalTimestamp(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1, 0, 0, 0, 0);
     } else {
       start = Math.floor(local / MS_PER_UNIT[unit]) * MS_PER_UNIT[unit];
     }
     return start === local ? ms : this.#zone.toUtcTimestamp(start, offsetMs);
-  }
-
-  /**
-   * Converts local date and time fields to local milliseconds, preserving years 0 to 99.
-   *
-   * @param {number} year - Full year, may be negative or below 100
-   * @param {number} month0 - Zero-based month
-   * @param {number} day - Day of month
-   * @param {number} hour - Hour of day
-   * @param {number} minute - Minute of hour
-   * @param {number} second - Second of minute
-   * @param {number} ms - Milliseconds
-   * @returns {number}
-   * @private
-   */
-  static #toLocalTimestamp(
-    year: number,
-    month0: number,
-    day: number,
-    hour: number,
-    minute: number,
-    second: number,
-    ms: number,
-  ): number {
-    const ts = Date.UTC(year, month0, day, hour, minute, second, ms);
-    if (year >= 0 && year < 100) {
-      return new Date(ts).setUTCFullYear(year, month0, day);
-    }
-    return ts;
-  }
-
-  /**
-   * Returns the number of days in the given 1-based month.
-   *
-   * @param {number} year - Full year (used for February leap-year check)
-   * @param {number} month - One-based month (1-12)
-   * @returns {number}
-   * @private
-   */
-  static #getDaysInMonth(year: number, month: number): number {
-    if (month === 2) {
-      return CronDate.#isLeapYear(year) ? 29 : 28;
-    }
-    return DAYS_IN_MONTH[month - 1];
   }
 
   /**
@@ -411,10 +359,9 @@ export class CronDate {
     const fields = { ...baseFields, ...overrides };
     const monthIndex = fields.month - 1;
     const year = fields.year + Math.floor(monthIndex / 12);
-    const month0 = ((monthIndex % 12) + 12) % 12;
-    const day =
-      overrides.day === undefined ? Math.min(fields.day, CronDate.#getDaysInMonth(year, month0 + 1)) : fields.day;
-    return CronDate.#toLocalTimestamp(year, month0, day, fields.hour, fields.minute, fields.second, fields.millisecond);
+    const month = ((monthIndex % 12) + 12) % 12;
+    const day = overrides.day === undefined ? Math.min(fields.day, getDaysInMonth(year, month + 1)) : fields.day;
+    return toLocalTimestamp(year, month, day, fields.hour, fields.minute, fields.second, fields.millisecond);
   }
 
   /**
@@ -1008,7 +955,7 @@ export class CronDate {
    */
   isLastDayOfMonth(): boolean {
     const { day, month, year } = this.#getLocalTime().fields;
-    return day === CronDate.#getDaysInMonth(year, month);
+    return day === getDaysInMonth(year, month);
   }
 
   /**
@@ -1019,7 +966,7 @@ export class CronDate {
     const { day, month, year } = this.#getLocalTime().fields;
 
     // Check if the current day is within 7 days of the end of the month
-    return day > CronDate.#getDaysInMonth(year, month) - 7;
+    return day > getDaysInMonth(year, month) - 7;
   }
 
   /**
@@ -1034,7 +981,7 @@ export class CronDate {
     }
 
     const { day, month, year } = this.#getLocalTime().fields;
-    const lastDay = CronDate.#getDaysInMonth(year, month);
+    const lastDay = getDaysInMonth(year, month);
 
     // Every remaining day of the month after this one must be a weekend day
     for (let offset = 1; day + offset <= lastDay; offset++) {

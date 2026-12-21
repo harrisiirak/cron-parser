@@ -1,14 +1,11 @@
+import { MAX_TIMESTAMP_MS, MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from './utils/date';
+
 export type ZoneKind = 'system' | 'fixed' | 'iana';
 
 export interface ResolvedTime {
   timestamp: number;
   offset: number;
 }
-
-const MAX_TIMESTAMP_MS = 8.64e15;
-const MS_PER_SECOND = 1_000;
-const MS_PER_MINUTE = 60_000;
-const MS_PER_DAY = 86_400_000;
 
 export const OFFSET_BLOCK_MS = 259_200_000;
 const MAX_CACHED_BLOCKS = 4096;

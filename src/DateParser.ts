@@ -1,8 +1,6 @@
 import { TimeZone } from './TimeZone';
+import { getDaysInMonth, isLeapYear, MAX_TIMESTAMP_MS, MS_PER_DAY, toLocalTimestamp } from './utils/date';
 
-const MS_PER_DAY = 86_400_000;
-const MAX_TIMESTAMP_MS = 8.64e15;
-const COMMON_YEAR_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const SHORT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const SHORT_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -216,7 +214,7 @@ export class DateParser {
     } else if (zulu) {
       minutes = 0;
     } else {
-      minutes = signedOffset(offsetHour, offsetMinute);
+      minutes = DateParser.#signedOffset(offsetHour, offsetMinute);
     }
     if (minutes === undefined) {
       return null;
@@ -330,7 +328,7 @@ export class DateParser {
         day: Number(tokens.day),
         weekday: tokens.weekday ? names.days.indexOf(tokens.weekday.toLowerCase()) + 1 : undefined,
       },
-      time: parseTimeOfDay(tokens.hour, tokens.minute, tokens.second),
+      time: DateParser.#parseTimeOfDay(tokens.hour, tokens.minute, tokens.second),
       zone,
     };
   }
@@ -355,12 +353,17 @@ export class DateParser {
     } else if (match[zoneIndex]) {
       zone = TimeZone.fixed(0);
     } else if (match[zoneIndex + 1]) {
-      const minutes = signedOffset(match[zoneIndex + 1], match[zoneIndex + 2]);
+      const minutes = DateParser.#signedOffset(match[zoneIndex + 1], match[zoneIndex + 2]);
       zone = TimeZone.fixed(minutes === 0 ? 0 : minutes);
     }
     return {
       date,
-      time: parseTimeOfDay(match[timeIndex], match[timeIndex + 1], match[timeIndex + 2], match[timeIndex + 3]),
+      time: DateParser.#parseTimeOfDay(
+        match[timeIndex],
+        match[timeIndex + 1],
+        match[timeIndex + 2],
+        match[timeIndex + 3],
+      ),
       zone,
     };
   }
@@ -434,12 +437,7 @@ export class DateParser {
     const year = date.year ?? now.getUTCFullYear();
     const month = date.month ?? (hasYear ? 1 : now.getUTCMonth() + 1);
     const day = date.day ?? (hasYear ? 1 : now.getUTCDate());
-    if (
-      month < 1 ||
-      month > 12 ||
-      day < 1 ||
-      day > (month === 2 && isLeapYear(year) ? 29 : COMMON_YEAR_DAYS_IN_MONTH[month - 1])
-    ) {
+    if (month < 1 || month > 12 || day < 1 || day > getDaysInMonth(year, month)) {
       return null;
     }
     return toLocalTimestamp(year, month - 1, day);
@@ -460,78 +458,43 @@ export class DateParser {
     if (weekNumber < 1 || weekNumber > maxWeeks || weekday < 1 || weekday > 7) {
       return null;
     }
+    // ISO Week 1 always contains January 4; step back to its Monday (converting Sun=0..Sat=6 to Mon=0..Sun=6)
     const jan4 = toLocalTimestamp(weekYear, 0, 4);
     const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * MS_PER_DAY;
     return monday + ((weekNumber - 1) * 7 + weekday - 1) * MS_PER_DAY;
   }
-}
 
-/**
- * Converts signed offset hour and optional minute tokens into minutes east of UTC.
- *
- * @param {string} hourText - Signed two-digit hour token.
- * @param {string | undefined} minuteText - Optional two-digit minute token.
- * @returns {number} Signed offset in minutes east of UTC (may be `-0`).
- */
-function signedOffset(hourText: string, minuteText: string | undefined): number {
-  const hours = parseInt(hourText, 10);
-  const minutes = parseInt(minuteText ?? '', 10) || 0;
-  const signedMinutes = hours < 0 || Object.is(hours, -0) ? -minutes : minutes;
-  return hours * 60 + signedMinutes;
-}
-
-/**
- * Converts optional time tokens into an unvalidated `TimeOfDay`.
- *
- * @param {string} [hour] - Hour token.
- * @param {string} [minute] - Minute token.
- * @param {string} [second] - Second token.
- * @param {string} [fraction] - Fractional-second digits without leading decimal point.
- * @returns {TimeOfDay} Unvalidated numeric time-of-day fields.
- */
-function parseTimeOfDay(hour?: string, minute?: string, second?: string, fraction?: string): TimeOfDay {
-  return {
-    hour: Number(hour ?? 0),
-    minute: Number(minute ?? 0),
-    second: Number(second ?? 0),
-    millisecond: fraction ? parseInt(fraction.slice(0, 3).padEnd(3, '0'), 10) : 0,
-  };
-}
-
-/**
- * Converts local date and time fields to UTC-encoded milliseconds, preserving years 0 to 99.
- *
- * @param {number} year - Full year.
- * @param {number} month0 - Zero-based month (0 to 11).
- * @param {number} day - Day of month.
- * @param {number} [hour=0] - Hour of day.
- * @param {number} [minute=0] - Minute of hour.
- * @param {number} [second=0] - Second of minute.
- * @param {number} [millisecond=0] - Millisecond of second.
- * @returns {number} Local timestamp in milliseconds, or `NaN` if outside the Date range.
- */
-function toLocalTimestamp(
-  year: number,
-  month0: number,
-  day: number,
-  hour = 0,
-  minute = 0,
-  second = 0,
-  millisecond = 0,
-): number {
-  const ms = Date.UTC(year, month0, day, hour, minute, second, millisecond);
-  if (year >= 0 && year < 100) {
-    return new Date(ms).setUTCFullYear(year, month0, day);
+  /**
+   * Converts signed offset hour and optional minute tokens into minutes east of UTC.
+   *
+   * @param {string} hourText - Signed two-digit hour token.
+   * @param {string | undefined} minuteText - Optional two-digit minute token.
+   * @returns {number} Signed offset in minutes east of UTC (may be `-0`).
+   * @private
+   */
+  static #signedOffset(hourText: string, minuteText: string | undefined): number {
+    const hours = parseInt(hourText, 10);
+    const minutes = parseInt(minuteText ?? '', 10) || 0;
+    const signedMinutes = hours < 0 || Object.is(hours, -0) ? -minutes : minutes;
+    return hours * 60 + signedMinutes;
   }
-  return ms;
-}
 
-/**
- * Checks whether `year` is a Gregorian leap year.
- *
- * @param {number} year - Full calendar year.
- * @returns {boolean} True when `year` is a leap year.
- */
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  /**
+   * Converts optional time tokens into an unvalidated `TimeOfDay`.
+   *
+   * @param {string} [hour] - Hour token.
+   * @param {string} [minute] - Minute token.
+   * @param {string} [second] - Second token.
+   * @param {string} [fraction] - Fractional-second digits without leading decimal point.
+   * @returns {TimeOfDay} Unvalidated numeric time-of-day fields.
+   * @private
+   */
+  static #parseTimeOfDay(hour?: string, minute?: string, second?: string, fraction?: string): TimeOfDay {
+    return {
+      hour: Number(hour ?? 0),
+      minute: Number(minute ?? 0),
+      second: Number(second ?? 0),
+      millisecond: fraction ? parseInt(fraction.slice(0, 3).padEnd(3, '0'), 10) : 0,
+    };
+  }
 }
