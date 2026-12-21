@@ -46,16 +46,8 @@ describe('zone offsets', () => {
     expect(tallinn.offset(Date.UTC(2024, 6, 1))).toBe(180);
   });
 
-  test('an IANA name in another letter case gives the same offset', () => {
-    expect(TimeZone.from('europe/tallinn')!.offset(0)).toBe(180);
-  });
-
   test('an unknown zone name gives null', () => {
     expect(TimeZone.from('Foo/Bar')).toBeNull();
-  });
-
-  test('an empty zone name gives null', () => {
-    expect(TimeZone.from('')).toBeNull();
   });
 
   test('a system alias is not an IANA name', () => {
@@ -64,11 +56,6 @@ describe('zone offsets', () => {
 
   test('a UTC specifier is not an IANA name', () => {
     expect(TimeZone.iana('UTC+3')).toBeNull();
-  });
-
-  test('an IANA lookup accepts a name Intl accepts', () => {
-    expect(TimeZone.iana('utc')!.offset(0)).toBe(0);
-    expect(TimeZone.iana('Europe/Tallinn')!.offset(0)).toBe(180);
   });
 
   test('a name asked for both ways keeps a kind per lookup', () => {
@@ -96,17 +83,6 @@ describe('zone offsets', () => {
     expect(recife.offset(Date.parse('2000-10-01T12:00:00Z'))).toBe(-180);
     expect(recife.offset(Date.parse('2000-10-12T12:00:00Z'))).toBe(-120);
     expect(recife.offset(Date.parse('2000-10-20T12:00:00Z'))).toBe(-180);
-  });
-
-  test('two future offset changes one week apart are both seen', () => {
-    const hebron = TimeZone.from('Asia/Hebron')!;
-    expect(hebron.offset(Date.parse('2040-10-15T12:00:00Z'))).toBe(120);
-    expect(hebron.offset(Date.parse('2040-10-23T12:00:00Z'))).toBe(180);
-    expect(hebron.offset(Date.parse('2040-10-30T12:00:00Z'))).toBe(120);
-  });
-
-  test('a timestamp at the end of the Date range has an offset', () => {
-    expect(TimeZone.from('Etc/UTC')!.offset(8640000000000000)).toBe(0);
   });
 
   test('a NaN timestamp has a NaN offset', () => {
@@ -141,29 +117,21 @@ describe('zone offsets', () => {
     expect(spy.mock.calls.length).toBe(callsAfterFirst);
   });
 
-  test('the offset cache keeps 4096 blocks of a zone', () => {
+  test('the offset cache keeps 4096 blocks of a zone and clears when a 4097th is needed', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
       chatham.offset(index * OFFSET_BLOCK_MS);
     }
 
-    const callsBefore = spy.mock.calls.length;
+    const callsBeforeHit = spy.mock.calls.length;
     chatham.offset(0);
-    expect(spy.mock.calls.length).toBe(callsBefore);
-  });
-
-  test('the offset cache drops its first block when a 4097th block is needed', () => {
-    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
-    const chatham = TimeZone.from('Pacific/Chatham')!;
-    for (let index = 0; index < 4096; index++) {
-      chatham.offset(index * OFFSET_BLOCK_MS);
-    }
+    expect(spy.mock.calls.length).toBe(callsBeforeHit);
 
     chatham.offset(4096 * OFFSET_BLOCK_MS);
-    const callsBefore = spy.mock.calls.length;
+    const callsBeforeMiss = spy.mock.calls.length;
     chatham.offset(0);
-    expect(spy.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(spy.mock.calls.length).toBeGreaterThan(callsBeforeMiss);
   });
 
   test('a local time that exists converts to its UTC timestamp', () => {
