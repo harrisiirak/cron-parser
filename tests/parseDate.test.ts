@@ -1,13 +1,13 @@
 import { parseZonedDate } from '../src/utils/parseDate';
-import { Zone, getZone } from '../src/utils/zoneOffsets';
+import { TimeZone } from '../src/TimeZone';
 
 /** The instant a date string stands for, as the production parser resolves it, or null. */
-const parseDate = (text: string, displayZone: Zone): number | null =>
+const parseDate = (text: string, displayZone: TimeZone): number | null =>
   parseZonedDate(text, displayZone)?.instant ?? null;
 
-const utc = getZone('UTC')!;
-const tallinn = getZone('Europe/Tallinn')!;
-const newYork = getZone('America/New_York')!;
+const utc = TimeZone.from('UTC')!;
+const tallinn = TimeZone.from('Europe/Tallinn')!;
+const newYork = TimeZone.from('America/New_York')!;
 
 afterEach(() => jest.useRealTimers());
 
@@ -211,5 +211,5 @@ test('the last instant of Date is accepted', () => {
 
 test('a date string near the Unix epoch keeps the fractional instant of the offset correction', () => {
   jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
-  expect(parseDate('1970-01-01T02:59:59.999', getZone('Africa/Addis_Ababa')!)).toBe(-0.9999999990686774);
+  expect(parseDate('1970-01-01T02:59:59.999', TimeZone.from('Africa/Addis_Ababa')!)).toBe(-0.9999999990686774);
 });

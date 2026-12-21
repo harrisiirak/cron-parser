@@ -1,4 +1,4 @@
-import { Zone, fixOffset, fixedZone, getIanaZone } from './zoneOffsets';
+import { TimeZone } from '../TimeZone';
 
 const MS_PER_DAY = 86_400_000;
 /** The largest instant a Date can hold, on either side of the epoch. */
@@ -68,14 +68,14 @@ interface Reading {
   date: DateParts;
   clock: Clock;
   /** The zone the string names or implies, or null when the display zone applies. */
-  zone: Zone | null;
+  zone: TimeZone | null;
 }
 
 /** A parsed date: its instant, the offset the baseline kept with it, and the zone the string was read in. */
 export interface ParsedDate {
   instant: number;
   offset: number;
-  zone: Zone;
+  zone: TimeZone;
 }
 
 /**
@@ -83,7 +83,7 @@ export interface ParsedDate {
  * five formats accepts it. displayZone is the zone the caller will show the date in; it is the interpretation
  * zone when the string names no zone or offset and the format implies none.
  */
-export function parseZonedDate(text: string, displayZone: Zone): ParsedDate | null {
+export function parseZonedDate(text: string, displayZone: TimeZone): ParsedDate | null {
   for (const read of [readIso, readRfc2822, readSql, readFixed, readHttp]) {
     const reading = read(text);
     if (reading !== null) {
@@ -151,7 +151,7 @@ function readRfc2822(text: string): Reading | null {
   if (minutes === undefined) {
     return null;
   }
-  return calendarReading({ weekday, day, month, year, hour, minute, second }, fixedZone(minutes));
+  return calendarReading({ weekday, day, month, year, hour, minute, second }, TimeZone.fixed(minutes));
 }
 
 function readFixed(text: string): Reading | null {
@@ -167,14 +167,14 @@ function readHttp(text: string): Reading | null {
   const dated = HTTP_RFC_1123_RE.exec(text) ?? HTTP_RFC_850_RE.exec(text);
   if (dated !== null) {
     const [, weekday, day, month, year, hour, minute, second] = dated;
-    return calendarReading({ weekday, day, month, year, hour, minute, second }, fixedZone(0));
+    return calendarReading({ weekday, day, month, year, hour, minute, second }, TimeZone.fixed(0));
   }
   const ascii = HTTP_ASCII_RE.exec(text);
   if (ascii === null) {
     return null;
   }
   const [, weekday, month, day, hour, minute, second, year] = ascii;
-  return calendarReading({ weekday, day, month, year, hour, minute, second }, fixedZone(0));
+  return calendarReading({ weekday, day, month, year, hour, minute, second }, TimeZone.fixed(0));
 }
 
 /** Collapses comments, folding and repeated whitespace, as RFC 2822 allows. */
@@ -187,7 +187,7 @@ function preprocessRfc2822(text: string): string {
 
 function calendarReading(
   parts: { weekday?: string; day: string; month: string; year: string; hour: string; minute: string; second?: string },
-  zone: Zone | null,
+  zone: TimeZone | null,
 ): Reading {
   return {
     date: {
@@ -223,19 +223,19 @@ function withClock(date: DateParts, match: RegExpExecArray, at: number): Reading
  * Undefined when the written name is not a zone Intl accepts.
  * The groups from `z` are the Z marker, then the offset's hour and minute, then the name at `z + 3`.
  */
-function writtenZone(match: RegExpExecArray, z: number): Zone | null | undefined {
+function writtenZone(match: RegExpExecArray, z: number): TimeZone | null | undefined {
   const name = match[z + 3];
   if (name !== undefined) {
-    const zone = getIanaZone(name);
+    const zone = TimeZone.iana(name);
     return zone === null ? undefined : zone;
   }
   if (match[z] !== undefined) {
-    return fixedZone(0);
+    return TimeZone.fixed(0);
   }
   if (match[z + 1] !== undefined) {
     // A zero offset written with a sign is the UTC zone, so it reads as +0 whatever the sign, as the baseline did.
     const minutes = signedOffset(match[z + 1], match[z + 2]);
-    return fixedZone(minutes === 0 ? 0 : minutes);
+    return TimeZone.fixed(minutes === 0 ? 0 : minutes);
   }
   return null;
 }
@@ -280,7 +280,7 @@ function weekdayOf(name: string): number {
 }
 
 /** Resolves a reading to an instant, or null when a field is out of range or the weekday disagrees. */
-function resolve(reading: Reading, displayZone: Zone): ParsedDate | null {
+function resolve(reading: Reading, displayZone: TimeZone): ParsedDate | null {
   const { date, clock, zone: written } = reading;
   const zone = written ?? displayZone;
   const now = Date.now();
@@ -309,7 +309,7 @@ function resolve(reading: Reading, displayZone: Zone): ParsedDate | null {
     clock.second,
     clock.millisecond,
   );
-  const fixed = fixOffset(zone, local, guess);
+  const fixed = zone.fixOffset(local, guess);
   const { instant } = fixed;
   if (!(Math.abs(instant) <= MAX_INSTANT_MS)) {
     return null;

@@ -1,4 +1,4 @@
-import { Zone, fixOffset, getZone, resolveLocal, sameZone } from './utils/zoneOffsets';
+import { TimeZone } from './TimeZone';
 import { parseZonedDate } from './utils/parseDate';
 
 export enum TimeUnit {
@@ -48,7 +48,7 @@ interface Snapshot {
  */
 export class CronDate {
   #timestamp: number;
-  #zone: Zone;
+  #zone: TimeZone;
   /** Offset and fields at #timestamp. Null until first read, and after every change to #timestamp. */
   #cache: Snapshot | null = null;
   #dstStart: number | null = null;
@@ -61,13 +61,13 @@ export class CronDate {
    * @param {string} [tz] - The timezone to use for the CronDate.
    */
   constructor(timestamp?: CronDate | Date | number | string, tz?: string) {
-    let zone: Zone | null;
+    let zone: TimeZone | null;
     let instant: number;
     let stored: Snapshot | null = null;
 
     // 0 is the Unix epoch, not a missing timestamp
     if (!timestamp && timestamp !== 0) {
-      zone = CronDate.#zoneFor(tz, getZone()!);
+      zone = CronDate.#zoneFor(tz, TimeZone.system);
       instant = Date.now();
     } else if (timestamp instanceof CronDate) {
       zone = CronDate.#zoneFor(tz, timestamp.#zone);
@@ -78,7 +78,7 @@ export class CronDate {
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
       this.#dstEnd = timestamp.#dstEnd;
     } else {
-      const requested = getZone(tz);
+      const requested = TimeZone.from(tz);
       const read = requested === null ? null : CronDate.#readOf(timestamp, requested);
       zone = read === null ? null : read.zone;
       instant = read === null ? NaN : read.instant;
@@ -101,14 +101,14 @@ export class CronDate {
    * the baseline's setZone did.
    *
    * @param {Date | number | string} timestamp
-   * @param {Zone} requested - The zone the constructor was given.
-   * @returns {{instant: number, zone: Zone, stored: Snapshot | null}} NaN as the instant when a string is not a date.
+   * @param {TimeZone} requested - The zone the constructor was given.
+   * @returns {{instant: number, zone: TimeZone, stored: Snapshot | null}} NaN as the instant when a string is not a date.
    * @private
    */
   static #readOf(
     timestamp: Date | number | string,
-    requested: Zone,
-  ): { instant: number; zone: Zone; stored: Snapshot | null } {
+    requested: TimeZone,
+  ): { instant: number; zone: TimeZone; stored: Snapshot | null } {
     if (timestamp instanceof Date) {
       return { instant: timestamp.valueOf(), zone: requested, stored: null };
     }
@@ -119,7 +119,7 @@ export class CronDate {
     if (parsed === null) {
       return { instant: NaN, zone: requested, stored: null };
     }
-    if (sameZone(parsed.zone, requested)) {
+    if (parsed.zone.equals(requested)) {
       return {
         instant: parsed.instant,
         zone: parsed.zone,
@@ -135,19 +135,19 @@ export class CronDate {
    * base zone also keeps the base object, as the baseline's setZone kept its DateTime, so a negative zero stays.
    *
    * @param {string | undefined} tz - The tz given to the constructor.
-   * @param {Zone} base - The source's zone, or the system zone for a missing timestamp.
-   * @returns {Zone | null} null when tz names no zone.
+   * @param {TimeZone} base - The source's zone, or the system zone for a missing timestamp.
+   * @returns {TimeZone | null} null when tz names no zone.
    * @private
    */
-  static #zoneFor(tz: string | undefined, base: Zone): Zone | null {
+  static #zoneFor(tz: string | undefined, base: TimeZone): TimeZone | null {
     if (!tz) {
       return base;
     }
     if (base.kind === 'system' && tz === new Intl.DateTimeFormat().resolvedOptions().timeZone) {
       return base;
     }
-    const next = getZone(tz);
-    return next !== null && sameZone(next, base) ? base : next;
+    const next = TimeZone.from(tz);
+    return next !== null && next.equals(base) ? base : next;
   }
 
   /**
@@ -211,7 +211,7 @@ export class CronDate {
    * @private
    */
   #fromLocal(localMs: number, guessOffsetMs: number): number {
-    return resolveLocal(this.#zone, localMs, guessOffsetMs);
+    return this.#zone.resolveLocal(localMs, guessOffsetMs);
   }
 
   /**
@@ -402,7 +402,7 @@ export class CronDate {
    * @private
    */
   #resolveSet(from: Snapshot, changes: Partial<WallFields>): number {
-    return fixOffset(this.#zone, CronDate.#localOf(from, changes), from.offset).instant;
+    return this.#zone.fixOffset(CronDate.#localOf(from, changes), from.offset).instant;
   }
 
   /**
@@ -453,7 +453,7 @@ export class CronDate {
   #endOfDay(from: Snapshot): number {
     const start = this.#startOfDay(this.#snapshot(this.#resolveSet(from, { day: from.wall.day + 1 })));
     const wall = this.#snapshot(start);
-    return fixOffset(this.#zone, CronDate.#localOf(wall, {}), wall.offset).instant - 1;
+    return this.#zone.fixOffset(CronDate.#localOf(wall, {}), wall.offset).instant - 1;
   }
 
   /**
