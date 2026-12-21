@@ -137,9 +137,9 @@ export class DateParser {
       return DateParser.#withTimeAndZone(
         {
           kind: 'calendar',
-          year: parseOptionalInt(ymd[1]),
-          month: parseOptionalInt(ymd[2]),
-          day: parseOptionalInt(ymd[3]),
+          year: Number(ymd[1]),
+          month: ymd[2] ? Number(ymd[2]) : undefined,
+          day: ymd[3] ? Number(ymd[3]) : undefined,
         },
         ymd,
         4,
@@ -149,7 +149,7 @@ export class DateParser {
     if (week) {
       const weekYear = parseInt(week[1], 10);
       const weekNumber = parseInt(week[2], 10);
-      const weekday = parseOptionalInt(week[3]);
+      const weekday = week[3] ? Number(week[3]) : undefined;
       const date: DateParts =
         weekYear || weekNumber || weekday
           ? { kind: 'week', weekYear, weekNumber, weekday: weekday ?? 1 }
@@ -181,9 +181,9 @@ export class DateParser {
       return DateParser.#withTimeAndZone(
         {
           kind: 'calendar',
-          year: parseOptionalInt(ymd[1]),
-          month: parseOptionalInt(ymd[2]),
-          day: parseOptionalInt(ymd[3]),
+          year: Number(ymd[1]),
+          month: Number(ymd[2]),
+          day: Number(ymd[3]),
         },
         ymd,
         4,
@@ -327,7 +327,7 @@ export class DateParser {
         kind: 'calendar',
         year,
         month: names.months.indexOf(tokens.month.toLowerCase()) + 1,
-        day: parseOptionalInt(tokens.day),
+        day: Number(tokens.day),
         weekday: tokens.weekday ? names.days.indexOf(tokens.weekday.toLowerCase()) + 1 : undefined,
       },
       time: parseTimeOfDay(tokens.hour, tokens.minute, tokens.second),
@@ -491,21 +491,11 @@ function signedOffset(hourText: string, minuteText: string | undefined): number 
  */
 function parseTimeOfDay(hour?: string, minute?: string, second?: string, fraction?: string): TimeOfDay {
   return {
-    hour: parseOptionalInt(hour) ?? 0,
-    minute: parseOptionalInt(minute) ?? 0,
-    second: parseOptionalInt(second) ?? 0,
+    hour: Number(hour ?? 0),
+    minute: Number(minute ?? 0),
+    second: Number(second ?? 0),
     millisecond: fraction ? parseInt(fraction.slice(0, 3).padEnd(3, '0'), 10) : 0,
   };
-}
-
-/**
- * Parses an optional base-10 integer token.
- *
- * @param {string | undefined} text - Digit string or `undefined`.
- * @returns {number | undefined} Parsed integer, or `undefined`.
- */
-function parseOptionalInt(text: string | undefined): number | undefined {
-  return text ? parseInt(text, 10) : undefined;
 }
 
 /**
