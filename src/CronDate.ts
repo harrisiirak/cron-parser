@@ -432,16 +432,16 @@ export class CronDate {
   }
 
   /**
-   * Shifts a local time by `delta` calendar months and converts the result to a UTC timestamp.
+   * Adds `months` calendar months to `localTime` (negative subtracts) and converts the result to a UTC timestamp.
    *
    * @param {LocalTime} localTime - Base local time
-   * @param {number} delta - Months to add (negative subtracts)
+   * @param {number} months - Months to add (negative subtracts)
    * @returns {number}
    * @private
    */
-  #shiftMonth(localTime: LocalTime, delta: number): number {
+  #addMonths(localTime: LocalTime, months: number): number {
     return this.#zone.toUtcTimestamp(
-      CronDate.#buildLocalTimestamp(localTime.fields, { month: localTime.fields.month + delta }),
+      CronDate.#buildLocalTimestamp(localTime.fields, { month: localTime.fields.month + months }),
       localTime.offset * MS_PER_MINUTE,
     );
   }
@@ -485,7 +485,7 @@ export class CronDate {
    * Adds one month to the current CronDate.
    */
   addMonth(): void {
-    this.#setTimestamp(this.#startOf(this.#shiftMonth(this.#getLocalTime(), 1), TimeUnit.Month));
+    this.#setTimestamp(this.#startOf(this.#addMonths(this.#getLocalTime(), 1), TimeUnit.Month));
   }
 
   /**
@@ -533,8 +533,8 @@ export class CronDate {
    * occurrence at an ambiguous month boundary.
    */
   subtractMonth(): void {
-    const back = this.#shiftMonth(this.#getLocalTime(), -1);
-    const startOfThisMonth = this.#startOf(this.#shiftMonth(this.#getLocalTimeAt(back), 1), TimeUnit.Month);
+    const back = this.#addMonths(this.#getLocalTime(), -1);
+    const startOfThisMonth = this.#startOf(this.#addMonths(this.#getLocalTimeAt(back), 1), TimeUnit.Month);
     this.#setTimestamp(this.#endOfPrevious(startOfThisMonth));
   }
 
