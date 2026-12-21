@@ -153,7 +153,7 @@ export abstract class TimeZone {
    * return `NaN`.
    *
    * @param {number} timestampMs - UTC timestamp in milliseconds since 1970-01-01T00:00:00Z.
-   * @returns {number} Offset in minutes east of UTC (may be fractional or `-0`), or `NaN` when `timestampMs` is outside the `Date` range.
+   * @returns {number} Offset in minutes east of UTC (may be fractional or `-0`), or `NaN` when `timestampMs` is not finite or outside the `Date` range.
    */
   offset(timestampMs: number): number {
     const wholeMs = toWholeTimestamp(timestampMs);
@@ -193,11 +193,13 @@ export abstract class TimeZone {
    * `initialOffsetMs` matching neither occurrence reads the offset at `localMs - initialOffsetMs` and adjusts
    * to whichever occurrence has that offset (or uses the smaller of the two read offsets if they differ).
    *
-   * Returns `NaN` when an intermediate lookup falls outside the supported `Date` range `[-8.64e15, 8.64e15]`.
+   * Returns `NaN` when an intermediate offset lookup is invalid (not finite or outside the supported `Date`
+   * range `[-8.64e15, 8.64e15]`). Does not range-check the final fallback timestamp; callers check the final
+   * timestamp against the `Date` range (`CronDate` turns out-of-range results into `NaN` when storing them).
    *
    * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
    * @param {number} initialOffsetMs - Initial offset estimate in milliseconds east of UTC.
-   * @returns {number} UTC timestamp in milliseconds, or `NaN` when outside the `Date` range.
+   * @returns {number} UTC timestamp in milliseconds (not range-checked on the fallback path), or `NaN` when an intermediate offset lookup is not finite or outside the `Date` range.
    */
   toUtcTimestamp(localMs: number, initialOffsetMs: number): number {
     const first = localMs - initialOffsetMs;
@@ -219,12 +221,14 @@ export abstract class TimeZone {
    * minutes as `minutes * 60 * 1000` in two subtractions and keeps fractional milliseconds. When the two read
    * offsets differ, the fallback uses `Math.min(secondOffset, thirdOffset)` for `timestamp` and
    * `Math.max(secondOffset, thirdOffset)` for `offset`, so across an offset change the returned `offset` can
-   * differ from `this.offset(timestamp)`. Returns `{ timestamp: NaN, offset: NaN }` when an intermediate lookup
-   * falls outside the supported `Date` range `[-8.64e15, 8.64e15]` or is not finite.
+   * differ from `this.offset(timestamp)`. Returns `{ timestamp: NaN, offset: NaN }` when an intermediate offset
+   * lookup is invalid (not finite or outside the supported `Date` range `[-8.64e15, 8.64e15]`). Does not
+   * range-check the final fallback timestamp; callers check the final timestamp against the `Date` range
+   * (`DateParser` returns `null` and `CronDate` turns out-of-range results into `NaN` when storing them).
    *
    * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
    * @param {number} initialOffsetMinutes - Initial offset estimate in minutes east of UTC.
-   * @returns {ResolvedTime} The UTC timestamp (milliseconds) and settled offset (minutes east of UTC), or both `NaN` out of range.
+   * @returns {ResolvedTime} The UTC timestamp (milliseconds, not range-checked on the fallback path) and settled offset (minutes east of UTC), or `{ timestamp: NaN, offset: NaN }` when an intermediate offset lookup is not finite or outside the `Date` range.
    */
   resolveLocalTime(localMs: number, initialOffsetMinutes: number): ResolvedTime {
     let candidate = localMs - initialOffsetMinutes * 60 * 1000;
