@@ -122,7 +122,7 @@ export class CronDate {
       return { timestamp: timestamp.valueOf(), zone: requested, stored: null };
     }
     if (typeof timestamp === 'number') {
-      return { timestamp, zone: requested, stored: null };
+      return { timestamp: Math.trunc(timestamp), zone: requested, stored: null };
     }
     const parsed = DateParser.parse(timestamp, requested);
     if (parsed === null) {

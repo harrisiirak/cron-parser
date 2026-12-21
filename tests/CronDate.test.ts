@@ -717,8 +717,8 @@ describe('CronDate', () => {
       expect(() => new CronDate(8.64e15 + 1, 'UTC')).toThrow('CronDate: unhandled timestamp: 8640000000000001');
     });
 
-    test('a fractional timestamp is kept', () => {
-      expect(new CronDate(0.5, 'UTC').getTime()).toBe(0.5);
+    test('a fractional timestamp is truncated to whole milliseconds', () => {
+      expect(new CronDate(1.5, 'UTC').getTime()).toBe(1);
     });
   });
 
