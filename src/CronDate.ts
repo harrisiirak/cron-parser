@@ -87,7 +87,7 @@ export class CronDate {
       this.#dstEnd = timestamp.#dstEnd;
     } else {
       const targetZone = TimeZone.from(tz);
-      if (targetZone !== null) {
+      if (targetZone) {
         const resolved = CronDate.#resolveTimestamp(timestamp, targetZone);
         zone = resolved.zone;
         timestampMs = resolved.timestamp;
@@ -95,7 +95,7 @@ export class CronDate {
       }
     }
 
-    if (zone === null || !CronDate.#isTimestampInRange(timestampMs, zone)) {
+    if (!zone || !CronDate.#isTimestampInRange(timestampMs, zone)) {
       throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
     this.#zone = zone;
@@ -142,7 +142,7 @@ export class CronDate {
       return { timestamp: Math.trunc(timestamp), zone: targetZone, localTime: null };
     }
     const parsed = DateParser.parse(timestamp, targetZone);
-    if (parsed === null) {
+    if (!parsed) {
       return { timestamp: NaN, zone: targetZone, localTime: null };
     }
     if (parsed.zone.equals(targetZone)) {
@@ -172,7 +172,7 @@ export class CronDate {
       return fallbackZone;
     }
     const resolved = TimeZone.from(tz);
-    return resolved !== null && resolved.equals(fallbackZone) ? fallbackZone : resolved;
+    return resolved && resolved.equals(fallbackZone) ? fallbackZone : resolved;
   }
 
   /**
@@ -280,7 +280,7 @@ export class CronDate {
    * @private
    */
   #getLocalTime(): LocalTime {
-    if (this.#localTimeCache === null) {
+    if (!this.#localTimeCache) {
       this.#localTimeCache = this.#getLocalTimeAt(this.#timestamp);
     }
     return this.#localTimeCache;

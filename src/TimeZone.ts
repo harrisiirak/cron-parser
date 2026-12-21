@@ -371,7 +371,7 @@ function limitTimestamp(timestampMs: number): number {
  */
 function parseFixedSpecifier(lowered: string): number | null {
   const match = FIXED_SPECIFIER.exec(lowered);
-  if (match === null) {
+  if (!match) {
     return null;
   }
   const [, sign, hours, minutes = '0'] = match;

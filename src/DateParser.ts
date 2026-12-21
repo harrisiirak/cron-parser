@@ -95,9 +95,9 @@ export class DateParser {
   static parse(text: string, displayZone: TimeZone): ParsedDate | null {
     for (const read of DateParser.#readers) {
       const parts = read(text);
-      if (parts !== null) {
+      if (parts) {
         const resolved = DateParser.#toParsedDate(parts, displayZone);
-        if (resolved !== null) {
+        if (resolved) {
           return resolved;
         }
       }
@@ -114,7 +114,7 @@ export class DateParser {
    */
   static #readIso(text: string): ParsedParts | null {
     const ymd = ISO_YMD_RE.exec(text);
-    if (ymd !== null) {
+    if (ymd) {
       return DateParser.#withTimeAndZone(
         {
           kind: 'calendar',
@@ -127,7 +127,7 @@ export class DateParser {
       );
     }
     const week = ISO_WEEK_RE.exec(text);
-    if (week !== null) {
+    if (week) {
       const weekYear = parseInt(week[1], 10);
       const weekNumber = parseInt(week[2], 10);
       const weekday = parseOptionalInt(week[3]);
@@ -138,7 +138,7 @@ export class DateParser {
       return DateParser.#withTimeAndZone(date, week, 4);
     }
     const ordinal = ISO_ORDINAL_RE.exec(text);
-    if (ordinal !== null) {
+    if (ordinal) {
       return DateParser.#withTimeAndZone(
         { kind: 'ordinal', year: parseInt(ordinal[1], 10), ordinal: parseInt(ordinal[2], 10) },
         ordinal,
@@ -146,7 +146,7 @@ export class DateParser {
       );
     }
     const timeOnly = ISO_TIME_ONLY_RE.exec(text);
-    return timeOnly === null ? null : DateParser.#withTimeAndZone({ kind: 'calendar' }, timeOnly, 1);
+    return timeOnly ? DateParser.#withTimeAndZone({ kind: 'calendar' }, timeOnly, 1) : null;
   }
 
   /**
@@ -158,7 +158,7 @@ export class DateParser {
    */
   static #readSql(text: string): ParsedParts | null {
     const ymd = SQL_YMD_RE.exec(text);
-    if (ymd !== null) {
+    if (ymd) {
       return DateParser.#withTimeAndZone(
         {
           kind: 'calendar',
@@ -171,7 +171,7 @@ export class DateParser {
       );
     }
     const timeOnly = SQL_TIME_ONLY_RE.exec(text);
-    return timeOnly === null ? null : DateParser.#withTimeAndZone({ kind: 'calendar' }, timeOnly, 1);
+    return timeOnly ? DateParser.#withTimeAndZone({ kind: 'calendar' }, timeOnly, 1) : null;
   }
 
   /**
@@ -187,7 +187,7 @@ export class DateParser {
       .replace(/(\s\s+)/g, ' ')
       .trim();
     const match = RFC_2822_RE.exec(cleaned);
-    if (match === null) {
+    if (!match) {
       return null;
     }
     const [, weekday, day, month, year, hour, minute, second, obsolete, zulu, offsetHour, offsetMinute] = match;
@@ -214,7 +214,7 @@ export class DateParser {
    */
   static #readFixed(text: string): ParsedParts | null {
     const match = FIXED_RE.exec(text);
-    if (match === null) {
+    if (!match) {
       return null;
     }
     const [, weekday, day, month, year, hour, minute, second] = match;
@@ -230,12 +230,12 @@ export class DateParser {
    */
   static #readHttp(text: string): ParsedParts | null {
     const dated = HTTP_RFC_1123_RE.exec(text) ?? HTTP_RFC_850_RE.exec(text);
-    if (dated !== null) {
+    if (dated) {
       const [, weekday, day, month, year, hour, minute, second] = dated;
       return DateParser.#calendarParts({ weekday, day, month, year, hour, minute, second }, TimeZone.fixed(0));
     }
     const ascii = HTTP_ASCII_RE.exec(text);
-    if (ascii === null) {
+    if (!ascii) {
       return null;
     }
     const [, weekday, month, day, hour, minute, second, year] = ascii;
