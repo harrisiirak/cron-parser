@@ -233,7 +233,9 @@ function writtenZone(match: RegExpExecArray, z: number): Zone | null | undefined
     return fixedZone(0);
   }
   if (match[z + 1] !== undefined) {
-    return fixedZone(signedOffset(match[z + 1], match[z + 2]));
+    // A zero offset written with a sign is the UTC zone, so it reads as +0 whatever the sign, as the baseline did.
+    const minutes = signedOffset(match[z + 1], match[z + 2]);
+    return fixedZone(minutes === 0 ? 0 : minutes);
   }
   return null;
 }

@@ -645,6 +645,38 @@ describe('CronDate', () => {
       expect(d.toJSON()).toBe('1923-12-31T23:47:11.999+07:07');
     });
 
+    test('a number in a fixed zone name with a minus sign keeps the sign of its zero offset', () => {
+      expect(new CronDate(0, 'UTC-0').getUTCOffset()).toBe(-0);
+    });
+
+    test('a copy into an equal fixed zone keeps the sign of the source zero offset', () => {
+      expect(new CronDate(new CronDate(0, 'UTC-0'), 'utc').getUTCOffset()).toBe(-0);
+    });
+
+    test('a zero offset written in a string reads as positive zero', () => {
+      expect(new CronDate('1970-01-01T00:00:00-00:00', 'UTC-0').getUTCOffset()).toBe(0);
+    });
+
+    test('a date argument is read through its value of', () => {
+      class ValueDate extends Date {
+        valueOf(): number {
+          return Date.UTC(2025, 0, 1);
+        }
+      }
+      expect(new CronDate(new ValueDate(Date.UTC(2024, 0, 1)), 'UTC').toJSON()).toBe('2025-01-01T00:00:00.000Z');
+    });
+
+    test('UTC getters read the instant rather than an overridden date conversion', () => {
+      class DisplayDate extends CronDate {
+        toDate(): Date {
+          return new Date(Date.UTC(2026, 1, 2, 3, 4, 5));
+        }
+      }
+      const d = new DisplayDate(Date.UTC(2024, 0, 1), 'UTC');
+      expect(d.getUTCFullYear()).toBe(2024);
+      expect(d.getUTCDate()).toBe(1);
+    });
+
     test('a copy carries the daylight saving markers', () => {
       const source = new CronDate('2024-03-31T02:30:00', 'Europe/Tallinn');
       source.applyDateOperation(DateMathOp.Add, TimeUnit.Hour, 1);

@@ -1,4 +1,4 @@
-import { Zone, fixOffset, getZone, resolveLocal } from './utils/zoneOffsets';
+import { Zone, fixOffset, getZone, resolveLocal, sameZone } from './utils/zoneOffsets';
 import { parseZonedDate } from './utils/parseDate';
 
 export enum TimeUnit {
@@ -73,7 +73,7 @@ export class CronDate {
       zone = CronDate.#zoneFor(tz, timestamp.#zone);
       instant = timestamp.#timestamp;
       // A copy in the same zone keeps the offset its source holds, as the baseline's copy did.
-      stored = zone === timestamp.#zone ? timestamp.#cache : null;
+      stored = zone !== null && sameZone(zone, timestamp.#zone) ? timestamp.#current() : null;
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
       this.#dstEnd = timestamp.#dstEnd;
@@ -103,7 +103,7 @@ export class CronDate {
    */
   static #readOf(timestamp: Date | number | string, zone: Zone): { instant: number; stored: Snapshot | null } {
     if (timestamp instanceof Date) {
-      return { instant: timestamp.getTime(), stored: null };
+      return { instant: timestamp.valueOf(), stored: null };
     }
     if (typeof timestamp === 'number') {
       return { instant: timestamp, stored: null };
@@ -112,7 +112,7 @@ export class CronDate {
     if (parsed === null) {
       return { instant: NaN, stored: null };
     }
-    const stored = parsed.zone === zone ? CronDate.#wallSnapshot(parsed.instant, parsed.offset) : null;
+    const stored = sameZone(parsed.zone, zone) ? CronDate.#wallSnapshot(parsed.instant, parsed.offset) : null;
     return { instant: parsed.instant, stored };
   }
 
@@ -769,7 +769,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDate(): number {
-    return this.toDate().getUTCDate();
+    return new Date(this.#timestamp).getUTCDate();
   }
 
   /**
@@ -777,7 +777,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCFullYear(): number {
-    return this.toDate().getUTCFullYear();
+    return new Date(this.#timestamp).getUTCFullYear();
   }
 
   /**
@@ -785,7 +785,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDay(): number {
-    return this.toDate().getUTCDay();
+    return new Date(this.#timestamp).getUTCDay();
   }
 
   /**
@@ -793,7 +793,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMonth(): number {
-    return this.toDate().getUTCMonth();
+    return new Date(this.#timestamp).getUTCMonth();
   }
 
   /**
@@ -801,7 +801,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCHours(): number {
-    return this.toDate().getUTCHours();
+    return new Date(this.#timestamp).getUTCHours();
   }
 
   /**
@@ -809,7 +809,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMinutes(): number {
-    return this.toDate().getUTCMinutes();
+    return new Date(this.#timestamp).getUTCMinutes();
   }
 
   /**
@@ -817,7 +817,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCSeconds(): number {
-    return this.toDate().getUTCSeconds();
+    return new Date(this.#timestamp).getUTCSeconds();
   }
 
   /**

@@ -54,15 +54,26 @@ export function fixedZone(minutes: number): Zone {
 
 const systemZone = makeZone('system', (instant) => -new Date(instant).getTimezoneOffset());
 
-/** Minutes east of UTC for a name such as utc+3 or utc-5:30, or null when the name is not one. */
+/**
+ * Minutes east of UTC for a name such as utc+3 or utc-5:30, or null when the name is not one. The minus sign
+ * applies to the hours and to the minutes as written, so utc-0 is -0, as the baseline's parser gave it.
+ */
 function parseFixedSpecifier(lowered: string): number | null {
   const match = FIXED_SPECIFIER.exec(lowered);
   if (match === null) {
     return null;
   }
   const [, sign, hours, minutes = '0'] = match;
-  const total = Number(hours) * 60 + Number(minutes);
-  return sign === '-' && total !== 0 ? -total : total;
+  const negative = sign === '-';
+  return (negative ? -Number(hours) : Number(hours)) * 60 + (negative ? -Number(minutes) : Number(minutes));
+}
+
+/**
+ * Whether two zones are one zone for the baseline: the same object, or fixed zones with equal offsets. Equal
+ * means equal numbers, so -0 and 0 match.
+ */
+export function sameZone(a: Zone, b: Zone): boolean {
+  return a === b || (a.kind === 'fixed' && b.kind === 'fixed' && a.offset(0) === b.offset(0));
 }
 
 /**

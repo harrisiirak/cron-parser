@@ -25,6 +25,11 @@ describe('zone offsets', () => {
     expect(getZone('GMT')!.offset(0)).toBe(0);
   });
 
+  test('a negative zero in a fixed zone name keeps its sign', () => {
+    expect(getZone('UTC-0')!.offset(0)).toBe(-0);
+    expect(getZone('utc-00:00')!.offset(0)).toBe(-0);
+  });
+
   test('a UTC specifier with hours is a fixed offset', () => {
     expect(getZone('UTC+3')!.kind).toBe('fixed');
     expect(getZone('UTC+3')!.offset(0)).toBe(180);
