@@ -572,12 +572,16 @@ describe('CronDate', () => {
     });
 
     test('a zone named like the system zone keeps the system zone', () => {
+      const host = new Intl.DateTimeFormat().resolvedOptions().timeZone;
       jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
-      expect(new CronDate(undefined, 'UTC').toJSON()).toBe('2024-01-01T00:00:00.000+00:00');
+      expect(new CronDate(undefined, host).toJSON()).toBe(new CronDate().toJSON());
+      expect(new CronDate(undefined, host).toJSON()).not.toMatch(/Z$/);
     });
 
     test('a copy of a system zone date keeps the system zone when tz names it', () => {
-      expect(new CronDate(new CronDate(0), 'UTC').toJSON()).toBe('1970-01-01T00:00:00.000+00:00');
+      const host = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      expect(new CronDate(new CronDate(0), host).toJSON()).toBe(new CronDate(0).toJSON());
+      expect(new CronDate(new CronDate(0), host).toJSON()).not.toMatch(/Z$/);
     });
 
     test('a copy with a zone keeps the instant and changes the zone', () => {

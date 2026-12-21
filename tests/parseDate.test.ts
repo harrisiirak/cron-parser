@@ -118,15 +118,15 @@ test('text that is not a date gives null', () => {
   expect(parseDate('not a date', utc)).toBeNull();
 });
 
-test('an RFC 2822 zone name such as EST gives its fixed offset', () => {
+test('an RFC 2822 obsolete zone abbreviation gives its fixed offset', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00 EST', utc)).toBe(Date.UTC(2024, 2, 10, 17));
 });
 
-test('an RFC 2822 date with the military zone Z is UTC', () => {
+test('an RFC 2822 military zone letter gives a zero offset', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00 Z', utc)).toBe(Date.UTC(2024, 2, 10, 12));
 });
 
-test('an RFC 2822 date with the zone name UT is rejected', () => {
+test('an RFC 2822 abbreviation with no fixed offset is rejected', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00 UT', utc)).toBeNull();
 });
 

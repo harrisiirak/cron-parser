@@ -106,9 +106,8 @@ export class CronDate {
   }
 
   /**
-   * The zone a missing timestamp or a copy is shown in. An empty tz keeps the base zone. A tz spelled
-   * like the system zone keeps a system base zone, as the baseline did: the baseline compared zone names
-   * and kept the zone when they matched. Under a host zone named UTC that gives +00:00, not Z.
+   * The zone a missing timestamp or a copy is shown in. An empty tz keeps the base zone. A tz naming the
+   * host's own zone keeps a system base zone, so a UTC host prints +00:00, not Z.
    *
    * @param {string | undefined} tz - The tz given to the constructor.
    * @param {Zone} base - The source's zone, or the system zone for a missing timestamp.
@@ -657,8 +656,8 @@ export class CronDate {
   getRepeatedTimeShift(): number {
     const time = this.#timestamp;
     const { offset } = this.#current();
-    const shift = this.#zone.offset(time - 86_400_000) - offset;
-    if (shift <= 0 || this.#zone.offset(time - shift * 60_000) !== offset + shift) {
+    const shift = this.#zone.offset(time - MS_PER_DAY) - offset;
+    if (shift <= 0 || this.#zone.offset(time - shift * MS_PER_MINUTE) !== offset + shift) {
       return 0;
     }
     return shift;
@@ -677,17 +676,17 @@ export class CronDate {
     }
 
     const { offset } = this.#current();
-    let earlier = Math.floor((this.#timestamp - shift * 60_000) / 1000);
-    let later = Math.floor(this.#timestamp / 1000);
+    let earlier = Math.floor((this.#timestamp - shift * MS_PER_MINUTE) / MS_PER_SECOND);
+    let later = Math.floor(this.#timestamp / MS_PER_SECOND);
     while (later - earlier > 1) {
       const middle = Math.floor((earlier + later) / 2);
-      if (this.#zone.offset(middle * 1000) === offset) {
+      if (this.#zone.offset(middle * MS_PER_SECOND) === offset) {
         later = middle;
       } else {
         earlier = middle;
       }
     }
-    this.#moveTo(earlier * 1000);
+    this.#moveTo(earlier * MS_PER_SECOND);
     return true;
   }
 
@@ -718,7 +717,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDate(): number {
-    return this.#getUTC().getUTCDate();
+    return this.toDate().getUTCDate();
   }
 
   /**
@@ -726,7 +725,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCFullYear(): number {
-    return this.#getUTC().getUTCFullYear();
+    return this.toDate().getUTCFullYear();
   }
 
   /**
@@ -734,7 +733,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCDay(): number {
-    return this.#getUTC().getUTCDay();
+    return this.toDate().getUTCDay();
   }
 
   /**
@@ -742,7 +741,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMonth(): number {
-    return this.#getUTC().getUTCMonth();
+    return this.toDate().getUTCMonth();
   }
 
   /**
@@ -750,7 +749,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCHours(): number {
-    return this.#getUTC().getUTCHours();
+    return this.toDate().getUTCHours();
   }
 
   /**
@@ -758,7 +757,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCMinutes(): number {
-    return this.#getUTC().getUTCMinutes();
+    return this.toDate().getUTCMinutes();
   }
 
   /**
@@ -766,7 +765,7 @@ export class CronDate {
    * @returns {number}
    */
   getUTCSeconds(): number {
-    return this.#getUTC().getUTCSeconds();
+    return this.toDate().getUTCSeconds();
   }
 
   /**
@@ -797,11 +796,11 @@ export class CronDate {
    * Sets one wall-clock field. Setting the value the field already has changes nothing. Anything that is
    * not a finite number throws, as on the baseline.
    *
-   * @param {keyof WallFields} unit - The field to set.
+   * @param {Exclude<keyof WallFields, 'weekday'>} unit - The field to set.
    * @param {number} value - The new value.
    * @private
    */
-  #set(unit: keyof WallFields, value: number): void {
+  #set(unit: Exclude<keyof WallFields, 'weekday'>, value: number): void {
     if (!Number.isFinite(value)) {
       throw new Error(`Invalid unit value ${value}`);
     }
@@ -1002,15 +1001,6 @@ export class CronDate {
         this.dstEnd = currentHour;
       }
     }
-  }
-
-  /**
-   * Returns the UTC date.
-   * @private
-   * @returns {Date}
-   */
-  #getUTC(): Date {
-    return new Date(this.#timestamp);
   }
 }
 

@@ -1,11 +1,11 @@
-import { Zone, getIanaZone, resolveLocal } from './zoneOffsets';
+import { Zone, fixedZone, getIanaZone, resolveLocal } from './zoneOffsets';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
 /** The largest instant a Date can hold, on either side of the epoch. */
 const MAX_INSTANT_MS = 8.64e15;
 
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const COMMON_YEAR_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -56,7 +56,7 @@ interface Clock {
   hour: number;
   minute: number;
   second: number;
-  millisecond?: number;
+  millisecond: number;
 }
 
 type DateParts =
@@ -196,6 +196,10 @@ function calendarReading(
   };
 }
 
+/**
+ * Reads the clock from the groups at `at`: hour, minute, second and fraction. The zone groups follow
+ * them, so the zone starts at `at + 4`.
+ */
 function withClock(date: DateParts, match: RegExpExecArray, at: number): Reading | null {
   const zone = writtenZone(match, at + 4);
   if (zone === undefined) {
@@ -211,6 +215,7 @@ function withClock(date: DateParts, match: RegExpExecArray, at: number): Reading
 /**
  * The zone a match writes out: a name in brackets or after the clock, else an offset.
  * Undefined when the written name is not a zone Intl accepts.
+ * The groups from `z` are the Z marker, then the offset's hour and minute, then the name at `z + 3`.
  */
 function writtenZone(match: RegExpExecArray, z: number): Zone | null | undefined {
   const name = match[z + 3];
@@ -227,10 +232,6 @@ function writtenZone(match: RegExpExecArray, z: number): Zone | null | undefined
   return null;
 }
 
-function fixedZone(minutes: number): Zone {
-  return { kind: 'fixed', offset: () => minutes };
-}
-
 /** Minutes east of UTC from an offset's hours and minutes; a leading minus applies to the minutes too. */
 function signedOffset(hourText: string, minuteText: string | undefined): number {
   const hours = parseInt(hourText, 10);
@@ -244,7 +245,7 @@ function clockOf(hour?: string, minute?: string, second?: string, fraction?: str
     hour: int(hour) ?? 0,
     minute: int(minute) ?? 0,
     second: int(second) ?? 0,
-    millisecond: fraction === undefined ? undefined : Math.floor(parseFloat(`0.${fraction}`) * 1000),
+    millisecond: fraction === undefined ? 0 : Math.floor(parseFloat(`0.${fraction}`) * 1000),
   };
 }
 
@@ -298,7 +299,7 @@ function resolve(reading: Reading, displayZone: Zone): number | null {
     clock.hour,
     clock.minute,
     clock.second,
-    clock.millisecond ?? 0,
+    clock.millisecond,
   );
   const instant = resolveLocal(zone, local, guessMs);
   if (!(Math.abs(instant) <= MAX_INSTANT_MS)) {
@@ -361,14 +362,13 @@ function localMs(year: number, month0: number, day: number, hour = 0, minute = 0
 }
 
 function clockIsValid(clock: Clock): boolean {
-  const { hour, minute, second } = clock;
-  const millisecond = clock.millisecond ?? 0;
+  const { hour, minute, second, millisecond } = clock;
   const hourOk = (hour >= 0 && hour <= 23) || (hour === 24 && minute === 0 && second === 0 && millisecond === 0);
   return hourOk && minute >= 0 && minute <= 59 && second >= 0 && second <= 59 && millisecond >= 0 && millisecond <= 999;
 }
 
 function daysInMonth(year: number, month: number): number {
-  return month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  return month === 2 && isLeapYear(year) ? 29 : COMMON_YEAR_DAYS_IN_MONTH[month - 1];
 }
 
 function isLeapYear(year: number): boolean {

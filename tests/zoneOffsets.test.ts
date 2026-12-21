@@ -1,4 +1,4 @@
-import { getIanaZone, getZone, resolveLocal } from '../src/utils/zoneOffsets';
+import { OFFSET_CELL_MS, getIanaZone, getZone, resolveLocal } from '../src/utils/zoneOffsets';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -125,6 +125,23 @@ describe('zone offsets', () => {
 
     paris.offset(ms + 1000);
     expect(spy.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  test('the offset cache forgets old cells once it is full', () => {
+    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const kathmandu = getZone('Asia/Kathmandu')!;
+    // More cells than the cache keeps (4096), so the first ones are dropped.
+    const cellCount = 5000;
+    for (let index = 0; index < cellCount; index++) {
+      kathmandu.offset(index * OFFSET_CELL_MS);
+    }
+
+    const callsBeforeNewest = spy.mock.calls.length;
+    kathmandu.offset((cellCount - 1) * OFFSET_CELL_MS);
+    expect(spy.mock.calls.length).toBe(callsBeforeNewest);
+
+    kathmandu.offset(0);
+    expect(spy.mock.calls.length).toBeGreaterThan(callsBeforeNewest);
   });
 
   test('a wall-clock time that exists resolves to its instant', () => {

@@ -2,7 +2,7 @@ export type ZoneKind = 'system' | 'fixed' | 'iana';
 
 export interface Zone {
   readonly kind: ZoneKind;
-  /** Minutes east of UTC at the instant. May be fractional. NaN for a NaN instant. */
+  /** Minutes east of UTC at the instant. May be fractional. NaN for an instant outside the range of Date, including NaN and infinities. */
   offset(ms: number): number;
 }
 
@@ -13,6 +13,9 @@ const MS_PER_MINUTE = 60_000;
 
 /** Length of one cell of the offset cache. */
 export const OFFSET_CELL_MS = 259_200_000; // 3 days
+
+/** Most cells one zone keeps. Past this the cache is cleared, which only costs recomputing cells. */
+const MAX_CACHED_CELLS = 4096;
 
 const SYSTEM_NAMES = new Set(['local', 'system', 'default']);
 const FIXED_SPECIFIER = /^utc([+-])(\d{1,2})(?::(\d{2}))?$/;
@@ -44,7 +47,7 @@ function makeZone(kind: ZoneKind, offsetAt: (instant: number) => number): Zone {
   };
 }
 
-function fixedZone(minutes: number): Zone {
+export function fixedZone(minutes: number): Zone {
   return makeZone('fixed', () => minutes);
 }
 
@@ -126,6 +129,9 @@ function createIanaZone(name: string): Zone | null {
     const index = Math.floor(instant / OFFSET_CELL_MS);
     let cell = cells.get(index);
     if (cell === undefined) {
+      if (cells.size >= MAX_CACHED_CELLS) {
+        cells.clear();
+      }
       cell = buildCell(formatter, index);
       cells.set(index, cell);
     }
