@@ -1,21 +1,21 @@
 /**
- * Classification of a time zone's offset source: host environment (`system`), constant offset (`fixed`), or
+ * Category of a time zone's offset source: host environment (`system`), constant offset (`fixed`), or
  * IANA time zone database (`iana`).
  */
 export type ZoneKind = 'system' | 'fixed' | 'iana';
 
 /**
- * A resolved instant paired with the UTC offset in minutes settled on during wall-clock resolution.
+ * A UTC timestamp paired with the UTC offset in minutes settled on when converting a local date and time.
  */
-export interface FixedInstant {
-  /** Resolved instant in milliseconds since the Unix epoch; may be fractional or NaN. */
-  instant: number;
-  /** Offset in minutes east of UTC settled on during resolution; may be fractional or NaN. */
+export interface ResolvedTime {
+  /** UTC timestamp in milliseconds since 1970-01-01T00:00:00Z; may be fractional or NaN. */
+  timestamp: number;
+  /** Offset in minutes east of UTC settled on during conversion; may be fractional or NaN. */
   offset: number;
 }
 
-/** Largest instant in milliseconds since the epoch representable by Date, on either side of zero. */
-const MAX_INSTANT_MS = 8.64e15;
+/** Largest timestamp in milliseconds since 1970-01-01T00:00:00Z supported by Date, on either side of zero. */
+const MAX_TIMESTAMP_MS = 8.64e15;
 
 /** Milliseconds in one second. */
 const MS_PER_SECOND = 1_000;
@@ -26,58 +26,59 @@ const MS_PER_MINUTE = 60_000;
 /** Milliseconds in one 24-hour day. */
 const MS_PER_DAY = 86_400_000;
 
-/** Length of one 3-day cell in the IANA offset cache, in milliseconds. */
-export const OFFSET_CELL_MS = 259_200_000;
+/** Length of one 3-day cached offset block in milliseconds. */
+export const OFFSET_BLOCK_MS = 259_200_000;
 
-/** Maximum number of 3-day cells retained per IANA zone before clearing and recomputing on demand. */
-const MAX_CACHED_CELLS = 4096;
+/** Maximum number of 3-day offset blocks kept per IANA time zone before clearing and recomputing on demand. */
+const MAX_CACHED_BLOCKS = 4096;
 
-/** Lowercased aliases that resolve to the host system time zone. */
+/** Lowercased aliases that select the host system time zone. */
 const SYSTEM_NAMES = new Set(['local', 'system', 'default']);
 
 /** Lowercased fixed-offset specifier pattern such as `utc+3` or `utc-5:30`. */
 const FIXED_SPECIFIER = /^utc([+-])(\d{1,2})(?::(\d{2}))?$/;
 
-/** Lowercased prefix identifying UTC offset specifiers excluded from IANA lookup. */
+/** Lowercased prefix marking UTC offset specifiers excluded from IANA time zone lookup. */
 const UTC_SPECIFIER_PREFIX = /^utc[+-]/;
 
 /**
- * A 3-day span of instants containing at most one UTC offset change.
+ * A 3-day span of UTC timestamps containing at most one UTC offset change.
  */
-interface Cell {
-  /** First millisecond where `after` applies, or Infinity when the offset is constant across the cell. */
-  readonly split: number;
-  /** Offset in minutes east of UTC for instants strictly before `split`. */
+interface OffsetBlock {
+  /** First UTC millisecond where `after` applies, or Infinity when the offset stays constant across the 3 days. */
+  readonly changeAt: number;
+  /** Offset in minutes east of UTC for timestamps strictly before `changeAt`. */
   readonly before: number;
-  /** Offset in minutes east of UTC for instants at or after `split`. */
+  /** Offset in minutes east of UTC for timestamps at or after `changeAt`. */
   readonly after: number;
 }
 
 /**
- * Base time zone mapping instants to UTC offsets and resolving wall-clock times to instants.
+ * A time zone, mapping UTC timestamps to UTC offsets (minutes east of UTC) and converting local dates and
+ * times (the date and time shown in the zone) to UTC timestamps.
  */
 export abstract class TimeZone {
   /**
-   * Cache of IANA zones keyed by the exact name string passed to `TimeZone.iana` (case-sensitive).
-   * Invalid names are cached as null so repeated lookups do not re-invoke Intl.
+   * Cache of IANA time zones keyed by the exact name string passed to `TimeZone.iana` (case-sensitive).
+   * Unrecognized names are cached as `null` so repeated lookups do not call `Intl.DateTimeFormat` again.
    */
   static readonly #ianaZones = new Map<string, IanaZone | null>();
 
   /**
-   * Returns the host system time zone, which reads `Date.prototype.getTimezoneOffset()` live on every lookup.
+   * Returns the host system time zone, which reads `Date.prototype.getTimezoneOffset()` live on every call.
    *
-   * @returns {TimeZone} The shared system time zone instance.
+   * @returns {TimeZone} The shared system time zone.
    */
   static get system(): TimeZone {
     return SYSTEM_ZONE;
   }
 
   /**
-   * Returns a fixed-offset time zone. Positive zero shares a singleton, while negative zero produces a distinct
-   * instance so `-0` preserves its sign on offset reads.
+   * Returns a fixed-offset time zone. Positive zero shares a single instance, while negative zero returns a
+   * separate instance so `-0` keeps its sign when `offset()` is read.
    *
-   * @param {number} minutes - Fixed offset in minutes east of UTC.
-   * @returns {TimeZone} A fixed-offset time zone instance.
+   * @param {number} minutes - Constant offset in minutes east of UTC.
+   * @returns {TimeZone} A fixed-offset time zone.
    */
   static fixed(minutes: number): TimeZone {
     return Object.is(minutes, 0) ? UTC_ZONE : new FixedZone(minutes);
@@ -85,10 +86,10 @@ export abstract class TimeZone {
 
   /**
    * Looks up a time zone strictly through `Intl.DateTimeFormat`, rejecting system aliases (`local`, `system`,
-   * `default`) and `UTC±` offset specifiers. Names like `'utc'` and `'gmt'` return an `'iana'` zone here rather
-   * than a `'fixed'` zone. Lookups are cached by exact input string, including `null` for invalid names.
+   * `default`) and `UTC±` offset specifiers. Names such as `'utc'` and `'gmt'` return an `'iana'` zone here
+   * rather than a `'fixed'` zone. Results are cached by exact input string, including `null` for invalid names.
    *
-   * @param {string} name - Exact IANA zone name to look up.
+   * @param {string} name - Exact IANA time zone name to look up.
    * @returns {TimeZone | null} The cached IANA time zone, or `null` if rejected or unrecognized by Intl.
    */
   static iana(name: string): TimeZone | null {
@@ -102,12 +103,12 @@ export abstract class TimeZone {
   }
 
   /**
-   * Resolves a zone name according to cron-parser rules: `undefined`, `null`, or a system alias (`local`,
-   * `system`, `default` in any case) returns the system zone; `'utc'` or `'gmt'` (any case) returns the fixed
-   * zero-offset zone; `UTC±H[H][:MM]` returns a fixed zone (preserving `-0` for `UTC-0`); any other non-empty
-   * string falls through to `TimeZone.iana`.
+   * Resolves a time zone name: `undefined`, `null`, or a system alias (`local`, `system`, `default` in any
+   * letter case) returns the system zone; `'utc'` or `'gmt'` (any case) returns the fixed zero-offset zone;
+   * `UTC±H[H][:MM]` returns a fixed zone (keeping `-0` for `UTC-0`); any other non-empty string falls through
+   * to `TimeZone.iana`.
    *
-   * @param {string | null} [name] - Zone name, alias, fixed specifier, or omitted for the system zone.
+   * @param {string | null} [name] - Time zone name, alias, fixed specifier, or omitted for the system zone.
    * @returns {TimeZone | null} The resolved time zone, or `null` for an empty or unrecognized name.
    */
   static from(name?: string | null): TimeZone | null {
@@ -128,55 +129,57 @@ export abstract class TimeZone {
     return TimeZone.iana(name);
   }
 
-  /** Discriminator identifying whether this zone is `'system'`, `'fixed'`, or `'iana'`. */
+  /** Kind of time zone: `'system'`, `'fixed'`, or `'iana'`. */
   abstract readonly kind: ZoneKind;
 
   /**
-   * Returns this zone's UTC offset at `ms` in minutes east of UTC. The offset may be fractional when historical
-   * local mean time includes seconds. Input is truncated toward zero to whole milliseconds; non-finite values
-   * and instants outside `[-8.64e15, 8.64e15]` return `NaN`.
+   * Returns this time zone's offset at `timestampMs` in minutes east of UTC (positive east of Greenwich,
+   * negative west). Historical offsets with seconds are returned as fractional minutes. The input is truncated
+   * toward zero to whole milliseconds; non-finite inputs and timestamps outside `[-8.64e15, 8.64e15]` return
+   * `NaN`.
    *
-   * @param {number} ms - Instant in milliseconds since the Unix epoch.
-   * @returns {number} Offset in minutes east of UTC, or `NaN` when `ms` is outside the `Date` range.
+   * @param {number} timestampMs - UTC timestamp in milliseconds since 1970-01-01T00:00:00Z.
+   * @returns {number} Offset in minutes east of UTC, or `NaN` when `timestampMs` is outside the `Date` range.
    */
-  offset(ms: number): number {
-    const instant = dateInstant(ms);
-    return Number.isNaN(instant) ? NaN : this.offsetAt(instant);
+  offset(timestampMs: number): number {
+    const wholeMs = toWholeTimestamp(timestampMs);
+    return Number.isNaN(wholeMs) ? NaN : this.offsetAt(wholeMs);
   }
 
   /**
-   * Computes this zone's UTC offset for a validated whole-millisecond instant within `[-8.64e15, 8.64e15]`.
+   * Computes this time zone's offset for a whole-millisecond UTC timestamp within `[-8.64e15, 8.64e15]`.
    *
-   * @param {number} instant - Whole milliseconds since the Unix epoch within the `Date` range.
+   * @param {number} timestampMs - Whole UTC milliseconds since 1970-01-01T00:00:00Z within the `Date` range.
    * @returns {number} Offset in minutes east of UTC (may be fractional or `-0`).
    * @protected
    */
-  protected abstract offsetAt(instant: number): number;
+  protected abstract offsetAt(timestampMs: number): number;
 
   /**
-   * Checks whether this zone represents the same zone as `other`. By default compares object identity; fixed
-   * zones override this to compare numeric offsets so `-0` and `+0` match.
+   * Checks whether this time zone matches `other`. Compares object identity by default; fixed zones override
+   * this to compare numeric offsets so `-0` and `+0` match.
    *
-   * @param {TimeZone} other - Zone to compare against.
-   * @returns {boolean} True when both zones are considered equal.
+   * @param {TimeZone} other - Time zone to compare against.
+   * @returns {boolean} True when both zones represent the same time zone.
    */
   equals(other: TimeZone): boolean {
     return this === other;
   }
 
   /**
-   * Resolves a wall-clock time in this zone to a UTC instant using an initial offset guess in milliseconds.
-   * A wall-clock time in a forward transition gap advances by the gap; a repeated wall-clock time follows the
-   * occurrence selected by `guessOffsetMs`.
+   * Converts a local date and time in this zone to a UTC timestamp, starting from an initial offset estimate
+   * in milliseconds and adjusting once if the offset at that timestamp differs. A local time inside a skipped
+   * hour (such as daylight saving start) moves forward past the skipped span; a repeated hour (such as
+   * daylight saving end) selects the occurrence matching `initialOffsetMs`.
    *
-   * @param {number} localMs - Wall-clock time encoded as UTC milliseconds since the epoch.
-   * @param {number} guessOffsetMs - Initial offset guess in milliseconds east of UTC.
-   * @returns {number} Resolved instant in milliseconds since the Unix epoch, or `NaN` when out of range.
+   * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
+   * @param {number} initialOffsetMs - Initial offset estimate in milliseconds east of UTC.
+   * @returns {number} UTC timestamp in milliseconds, or `NaN` when outside the `Date` range.
    */
-  resolveLocal(localMs: number, guessOffsetMs: number): number {
-    const first = localMs - guessOffsetMs;
+  toUtcTimestamp(localMs: number, initialOffsetMs: number): number {
+    const first = localMs - initialOffsetMs;
     const secondOffset = this.offset(first) * MS_PER_MINUTE;
-    if (secondOffset === guessOffsetMs) {
+    if (secondOffset === initialOffsetMs) {
       return first;
     }
     const candidate = localMs - secondOffset;
@@ -188,60 +191,61 @@ export abstract class TimeZone {
   }
 
   /**
-   * Resolves a wall-clock time in this zone to an instant and settled offset using a guess in minutes.
-   * Corrections scale minutes by `* 60 * 1000` in two subtraction steps and retain fractional milliseconds.
-   * Across an offset transition, the returned `offset` is the value the correction settled on, which can differ
-   * from `this.offset(instant)`.
+   * Converts a local date and time in this zone to a UTC timestamp and settled offset, starting from an
+   * initial offset estimate in minutes and adjusting once with the offset found there. Each step scales
+   * minutes as `minutes * 60 * 1000` in two subtractions and keeps fractional milliseconds. Across an offset
+   * change, the returned `offset` is the value settled on during conversion, which can differ from
+   * `this.offset(timestamp)`.
    *
-   * @param {number} localMs - Wall-clock time encoded as UTC milliseconds since the epoch.
-   * @param {number} guessMinutes - Initial offset guess in minutes east of UTC.
-   * @returns {FixedInstant} The resolved instant (milliseconds) and settled offset (minutes east of UTC).
+   * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
+   * @param {number} initialOffsetMinutes - Initial offset estimate in minutes east of UTC.
+   * @returns {ResolvedTime} The UTC timestamp (milliseconds) and settled offset (minutes east of UTC).
    */
-  fixOffset(localMs: number, guessMinutes: number): FixedInstant {
-    let utcGuess = localMs - guessMinutes * 60 * 1000;
-    const secondOffset = this.offset(utcGuess);
-    if (secondOffset === guessMinutes) {
-      return { instant: utcGuess, offset: guessMinutes };
+  resolveLocalTime(localMs: number, initialOffsetMinutes: number): ResolvedTime {
+    let candidate = localMs - initialOffsetMinutes * 60 * 1000;
+    const secondOffset = this.offset(candidate);
+    if (secondOffset === initialOffsetMinutes) {
+      return { timestamp: candidate, offset: initialOffsetMinutes };
     }
-    utcGuess -= (secondOffset - guessMinutes) * 60 * 1000;
-    const thirdOffset = this.offset(utcGuess);
+    candidate -= (secondOffset - initialOffsetMinutes) * 60 * 1000;
+    const thirdOffset = this.offset(candidate);
     if (secondOffset === thirdOffset) {
-      return { instant: utcGuess, offset: secondOffset };
+      return { timestamp: candidate, offset: secondOffset };
     }
     return {
-      instant: localMs - Math.min(secondOffset, thirdOffset) * 60 * 1000,
+      timestamp: localMs - Math.min(secondOffset, thirdOffset) * 60 * 1000,
       offset: Math.max(secondOffset, thirdOffset),
     };
   }
 }
 
 /**
- * Host environment time zone backed by live `Date.prototype.getTimezoneOffset()` queries.
+ * Host environment time zone backed by live `Date.prototype.getTimezoneOffset()` calls.
  */
 class SystemZone extends TimeZone {
-  /** Zone discriminator for the host system zone. */
+  /** Time zone kind for the host system zone. */
   readonly kind = 'system' as const;
 
   /**
-   * Reads the host environment's UTC offset live at `instant`.
+   * Reads the host environment's UTC offset live at `timestampMs`.
    *
-   * @param {number} instant - Whole milliseconds since the Unix epoch within the `Date` range.
+   * @param {number} timestampMs - Whole UTC milliseconds within `[-8.64e15, 8.64e15]`.
    * @returns {number} Offset in minutes east of UTC.
    * @protected
    */
-  protected offsetAt(instant: number): number {
-    return -new Date(instant).getTimezoneOffset();
+  protected offsetAt(timestampMs: number): number {
+    return -new Date(timestampMs).getTimezoneOffset();
   }
 }
 
 /**
- * Time zone with a constant UTC offset in minutes.
+ * Time zone with a constant offset in minutes east of UTC.
  */
 class FixedZone extends TimeZone {
-  /** Zone discriminator for fixed-offset zones. */
+  /** Time zone kind for fixed-offset zones. */
   readonly kind = 'fixed' as const;
 
-  /** Constant offset in minutes east of UTC, preserving signed zero (`-0`). */
+  /** Constant offset in minutes east of UTC, keeping `-0` distinct from `+0`. */
   readonly #minutes: number;
 
   /**
@@ -267,8 +271,8 @@ class FixedZone extends TimeZone {
   /**
    * Compares by object identity or numeric offset equality against another fixed zone, so `-0` and `+0` match.
    *
-   * @param {TimeZone} other - Zone to compare against.
-   * @returns {boolean} True when `other` is the same object or a fixed zone with numerically equal minutes.
+   * @param {TimeZone} other - Time zone to compare against.
+   * @returns {boolean} True when `other` is the same object or a fixed zone with equal minutes.
    */
   override equals(other: TimeZone): boolean {
     return this === other || (other instanceof FixedZone && this.#minutes === other.#minutes);
@@ -276,26 +280,26 @@ class FixedZone extends TimeZone {
 }
 
 /**
- * IANA time zone backed by an `Intl.DateTimeFormat` instance and a bounded 3-day cell offset cache.
+ * IANA time zone backed by `Intl.DateTimeFormat` and a bounded cache of 3-day offset blocks.
  */
 class IanaZone extends TimeZone {
-  /** Zone discriminator for IANA zones. */
+  /** Time zone kind for IANA zones. */
   readonly kind = 'iana' as const;
 
-  /** Wall-clock formatter configured with `en-US` and `h23` for this IANA zone. */
+  /** Local-time formatter configured with `en-US` and 24-hour (`h23`) clock for this IANA zone. */
   readonly #formatter: Intl.DateTimeFormat;
 
   /**
-   * Offset cache keyed by 3-day cell index (`Math.floor(instant / OFFSET_CELL_MS)`).
-   * Cleared whenever inserting a new cell would exceed `MAX_CACHED_CELLS` (4096 cells); evicted cells are
+   * Cache of 3-day offset blocks keyed by `Math.floor(timestampMs / OFFSET_BLOCK_MS)`.
+   * Cleared whenever adding a new block would exceed `MAX_CACHED_BLOCKS` (4096 blocks); cleared blocks are
    * recomputed on demand without changing results.
    */
-  readonly #cells = new Map<number, Cell>();
+  readonly #blocks = new Map<number, OffsetBlock>();
 
   /**
-   * Creates an IANA zone wrapping a validated `Intl.DateTimeFormat`.
+   * Creates an IANA time zone wrapping a validated `Intl.DateTimeFormat`.
    *
-   * @param {Intl.DateTimeFormat} formatter - Formatter configured for the zone.
+   * @param {Intl.DateTimeFormat} formatter - Formatter configured for the time zone.
    * @private
    */
   private constructor(formatter: Intl.DateTimeFormat) {
@@ -307,7 +311,7 @@ class IanaZone extends TimeZone {
    * Attempts to construct an `IanaZone` for `name` using `Intl.DateTimeFormat` with the `en-US` locale.
    *
    * @param {string} name - Candidate IANA time zone name.
-   * @returns {IanaZone | null} A new `IanaZone`, or `null` if `Intl.DateTimeFormat` rejects `name`.
+   * @returns {IanaZone | null} A new `IanaZone`, or `null` when `Intl.DateTimeFormat` rejects `name`.
    */
   static tryCreate(name: string): IanaZone | null {
     try {
@@ -329,104 +333,104 @@ class IanaZone extends TimeZone {
   }
 
   /**
-   * Looks up the offset at `instant` in the 3-day cell cache, clearing the map at 4096 entries before
-   * probing and caching a missing cell.
+   * Looks up the offset at `timestampMs` in the 3-day block cache, clearing the cache at 4096 entries before
+   * reading and caching a missing block.
    *
-   * @param {number} instant - Whole milliseconds since the Unix epoch within the `Date` range.
+   * @param {number} timestampMs - Whole UTC milliseconds within `[-8.64e15, 8.64e15]`.
    * @returns {number} Offset in minutes east of UTC (may be fractional).
    * @protected
    */
-  protected offsetAt(instant: number): number {
-    const index = Math.floor(instant / OFFSET_CELL_MS);
-    let cell = this.#cells.get(index);
-    if (cell === undefined) {
-      if (this.#cells.size >= MAX_CACHED_CELLS) {
-        this.#cells.clear();
+  protected offsetAt(timestampMs: number): number {
+    const blockIndex = Math.floor(timestampMs / OFFSET_BLOCK_MS);
+    let block = this.#blocks.get(blockIndex);
+    if (block === undefined) {
+      if (this.#blocks.size >= MAX_CACHED_BLOCKS) {
+        this.#blocks.clear();
       }
-      cell = this.#buildCell(index);
-      this.#cells.set(index, cell);
+      block = this.#buildBlock(blockIndex);
+      this.#blocks.set(blockIndex, block);
     }
-    return instant < cell.split ? cell.before : cell.after;
+    return timestampMs < block.changeAt ? block.before : block.after;
   }
 
   /**
-   * Probes both clamped endpoints of 3-day cell `index` and, when their offsets differ, binary-searches down
-   * to the exact first millisecond of the new offset.
+   * Reads the offsets at both ends of 3-day block `blockIndex` (limited to the supported `Date` range) and,
+   * when they differ, binary-searches to the exact first millisecond of the new offset.
    *
-   * @param {number} index - Cell index computed as `Math.floor(instant / OFFSET_CELL_MS)`.
-   * @returns {Cell} Cell record covering the 3-day span.
+   * @param {number} blockIndex - Block index computed as `Math.floor(timestampMs / OFFSET_BLOCK_MS)`.
+   * @returns {OffsetBlock} Offset block covering the 3-day span.
    * @private
    */
-  #buildCell(index: number): Cell {
-    const first = clampInstant(index * OFFSET_CELL_MS);
-    const last = clampInstant((index + 1) * OFFSET_CELL_MS - 1);
-    const firstOffset = this.#directOffset(first);
-    const lastOffset = this.#directOffset(last);
+  #buildBlock(blockIndex: number): OffsetBlock {
+    const first = limitTimestamp(blockIndex * OFFSET_BLOCK_MS);
+    const last = limitTimestamp((blockIndex + 1) * OFFSET_BLOCK_MS - 1);
+    const firstOffset = this.#readOffset(first);
+    const lastOffset = this.#readOffset(last);
     if (firstOffset === lastOffset) {
-      return { split: Infinity, before: firstOffset, after: firstOffset };
+      return { changeAt: Infinity, before: firstOffset, after: firstOffset };
     }
 
     let low = first;
     let high = last;
     while (high - low > 1) {
       const middle = low + Math.floor((high - low) / 2);
-      if (this.#directOffset(middle) === firstOffset) {
+      if (this.#readOffset(middle) === firstOffset) {
         low = middle;
       } else {
         high = middle;
       }
     }
-    return { split: high, before: firstOffset, after: lastOffset };
+    return { changeAt: high, before: firstOffset, after: lastOffset };
   }
 
   /**
-   * Computes the UTC offset at `instant` directly from `Intl.DateTimeFormat.prototype.formatToParts` and
-   * proleptic Gregorian day counts, supporting sub-minute offsets and both ends of the `Date` range.
+   * Reads the UTC offset at `timestampMs` directly from `Intl.DateTimeFormat.prototype.formatToParts` and
+   * Gregorian day counts, supporting sub-minute offsets and both ends of the `Date` range.
    *
-   * @param {number} instant - Whole milliseconds since the Unix epoch within `[-8.64e15, 8.64e15]`.
+   * @param {number} timestampMs - Whole UTC milliseconds within `[-8.64e15, 8.64e15]`.
    * @returns {number} Offset in minutes east of UTC (may be fractional).
    * @private
    */
-  #directOffset(instant: number): number {
+  #readOffset(timestampMs: number): number {
     const fields: Record<string, string> = {};
-    for (const part of this.#formatter.formatToParts(new Date(instant))) {
+    for (const part of this.#formatter.formatToParts(new Date(timestampMs))) {
       fields[part.type] = part.value;
     }
     const year = fields.era === 'BC' ? 1 - Number(fields.year) : Number(fields.year);
     const secondsOfDay = Number(fields.hour) * 3600 + Number(fields.minute) * 60 + Number(fields.second);
-    const wallMs =
-      dayNumber(year, Number(fields.month), Number(fields.day)) * MS_PER_DAY + secondsOfDay * MS_PER_SECOND;
+    const localMs =
+      daysSinceEpoch(year, Number(fields.month), Number(fields.day)) * MS_PER_DAY + secondsOfDay * MS_PER_SECOND;
 
-    const wholeSecond = instant - (((instant % MS_PER_SECOND) + MS_PER_SECOND) % MS_PER_SECOND);
-    return (wallMs - wholeSecond) / MS_PER_MINUTE;
+    const wholeSecond = timestampMs - (((timestampMs % MS_PER_SECOND) + MS_PER_SECOND) % MS_PER_SECOND);
+    return (localMs - wholeSecond) / MS_PER_MINUTE;
   }
 }
 
-/** Shared singleton for the host system time zone, initialized after `SystemZone` is defined. */
+/** Shared instance for the host system time zone, created after `SystemZone` is defined. */
 const SYSTEM_ZONE = new SystemZone();
 
-/** Shared singleton for the fixed `+0` UTC time zone, initialized after `FixedZone` is defined. */
+/** Shared instance for the fixed `+0` UTC time zone, created after `FixedZone` is defined. */
 const UTC_ZONE = new FixedZone(0);
 
 /**
- * Truncates `ms` toward zero to whole milliseconds and checks that it falls within the `Date` range.
+ * Truncates `timestampMs` toward zero to whole milliseconds and checks that it fits within the `Date` range.
  *
- * @param {number} ms - Candidate timestamp in milliseconds since the Unix epoch.
- * @returns {number} Whole milliseconds within `[-8.64e15, 8.64e15]`, or `NaN` for out-of-range or non-finite values.
+ * @param {number} timestampMs - Candidate UTC timestamp in milliseconds.
+ * @returns {number} Whole milliseconds within `[-8.64e15, 8.64e15]`, or `NaN` for out-of-range or non-finite inputs.
  */
-function dateInstant(ms: number): number {
-  const instant = Math.trunc(ms);
-  return Math.abs(instant) <= MAX_INSTANT_MS ? instant : NaN;
+function toWholeTimestamp(timestampMs: number): number {
+  const wholeMs = Math.trunc(timestampMs);
+  return Math.abs(wholeMs) <= MAX_TIMESTAMP_MS ? wholeMs : NaN;
 }
 
 /**
- * Clamps a millisecond instant to the inclusive `Date` range `[-8.64e15, 8.64e15]`.
+ * Limits a millisecond timestamp to the inclusive `Date` range `[-8.64e15, 8.64e15]`.
  *
- * @param {number} ms - Millisecond instant to clamp.
- * @returns {number} Clamped instant within `[-8.64e15, 8.64e15]`.
+ * @param {number} timestampMs - Millisecond timestamp to limit.
+ * @returns {number} Timestamp within `[-8.64e15, 8.64e15]`.
  */
-function clampInstant(ms: number): number {
-  return Math.max(-MAX_INSTANT_MS, Math.min(MAX_INSTANT_MS, ms));
+function limitTimestamp(timestampMs: number): number {
+  return Math.max(-MAX_TIMESTAMP_MS, Math.min(MAX_TIMESTAMP_MS, timestampMs));
 }
 
 /**
@@ -447,15 +451,15 @@ function parseFixedSpecifier(lowered: string): number | null {
 }
 
 /**
- * Counts days from 1970-01-01 to a proleptic Gregorian calendar date. Exact even beyond the `Date` range so
- * wall-clock timestamps at either extreme of `[-8.64e15, 8.64e15]` remain finite numbers.
+ * Counts days from 1970-01-01 to a Gregorian calendar date. Exact even beyond the `Date` range so local
+ * timestamps at either extreme of `[-8.64e15, 8.64e15]` stay finite numbers.
  *
  * @param {number} year - Astronomical year (1 BC is 0, 2 BC is -1).
  * @param {number} month - One-based month (1 to 12).
  * @param {number} day - One-based day of month.
  * @returns {number} Signed day count relative to 1970-01-01.
  */
-function dayNumber(year: number, month: number, day: number): number {
+function daysSinceEpoch(year: number, month: number, day: number): number {
   const shifted = month <= 2 ? year - 1 : year;
   const era = Math.floor(shifted / 400);
   const yearOfEra = shifted - era * 400;

@@ -1,4 +1,4 @@
-import { OFFSET_CELL_MS, TimeZone } from '../src/TimeZone';
+import { OFFSET_BLOCK_MS, TimeZone } from '../src/TimeZone';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -145,7 +145,7 @@ describe('zone offsets', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
-      chatham.offset(index * OFFSET_CELL_MS);
+      chatham.offset(index * OFFSET_BLOCK_MS);
     }
 
     const callsBefore = spy.mock.calls.length;
@@ -157,10 +157,10 @@ describe('zone offsets', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
-      chatham.offset(index * OFFSET_CELL_MS);
+      chatham.offset(index * OFFSET_BLOCK_MS);
     }
 
-    chatham.offset(4096 * OFFSET_CELL_MS);
+    chatham.offset(4096 * OFFSET_BLOCK_MS);
     const callsBefore = spy.mock.calls.length;
     chatham.offset(0);
     expect(spy.mock.calls.length).toBeGreaterThan(callsBefore);
@@ -168,26 +168,26 @@ describe('zone offsets', () => {
 
   test('a wall-clock time that exists resolves to its instant', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
-    expect(tallinn.resolveLocal(Date.UTC(2024, 0, 1, 12), 120 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
+    expect(tallinn.toUtcTimestamp(Date.UTC(2024, 0, 1, 12), 120 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
   });
 
   test('a wall-clock time with a wrong guess still resolves to its instant', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
-    expect(tallinn.resolveLocal(Date.UTC(2024, 0, 1, 12), 180 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
+    expect(tallinn.toUtcTimestamp(Date.UTC(2024, 0, 1, 12), 180 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
   });
 
   test('a skipped wall-clock time moves forward by the gap', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
-    expect(tallinn.resolveLocal(Date.UTC(2024, 2, 31, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 2, 31, 1, 30));
+    expect(tallinn.toUtcTimestamp(Date.UTC(2024, 2, 31, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 2, 31, 1, 30));
   });
 
   test('a repeated wall-clock time with the earlier offset as guess is the first pass', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
-    expect(tallinn.resolveLocal(Date.UTC(2024, 9, 27, 3, 30), 180 * 60000)).toBe(Date.UTC(2024, 9, 27, 0, 30));
+    expect(tallinn.toUtcTimestamp(Date.UTC(2024, 9, 27, 3, 30), 180 * 60000)).toBe(Date.UTC(2024, 9, 27, 0, 30));
   });
 
   test('a repeated wall-clock time with the later offset as guess is the second pass', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
-    expect(tallinn.resolveLocal(Date.UTC(2024, 9, 27, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 9, 27, 1, 30));
+    expect(tallinn.toUtcTimestamp(Date.UTC(2024, 9, 27, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 9, 27, 1, 30));
   });
 });
