@@ -42,7 +42,8 @@ const FIXED_SPECIFIER = /^utc([+-])(\d{1,2})(?::(\d{2}))?$/;
 const UTC_SPECIFIER_PREFIX = /^utc[+-]/;
 
 /**
- * A 3-day span of UTC timestamps containing at most one UTC offset change.
+ * A 3-day cache block of UTC timestamps. The cache assumes at most one UTC offset change occurs within any
+ * 3-day block.
  */
 interface OffsetBlock {
   /** First UTC millisecond where `after` applies, or Infinity when the offset stays constant across the 3 days. */
@@ -134,9 +135,12 @@ export abstract class TimeZone {
 
   /**
    * Returns this time zone's offset at `timestampMs` in minutes east of UTC (positive east of Greenwich,
-   * negative west). Historical offsets with seconds are returned as fractional minutes. The input is truncated
-   * toward zero to whole milliseconds; non-finite inputs and timestamps outside `[-8.64e15, 8.64e15]` return
-   * `NaN`.
+   * negative west). IANA zones (`kind === 'iana'`) return historical offsets with seconds as fractional minutes
+   * (for example `-44.5` for `Africa/Monrovia` on 1971-06-01). The system zone (`kind === 'system'`) reads
+   * `Date.prototype.getTimezoneOffset()`, which always returns whole minutes (for example `-44` under
+   * `TZ=Africa/Monrovia` on 1971-06-01). Fixed zones (`kind === 'fixed'`) return the exact `minutes` value they
+   * were constructed with (whole minutes for `UTC±H[H][:MM]` specifiers). The input is truncated toward zero to
+   * whole milliseconds; non-finite inputs and timestamps outside `[-8.64e15, 8.64e15]` return `NaN`.
    *
    * @param {number} timestampMs - UTC timestamp in milliseconds since 1970-01-01T00:00:00Z.
    * @returns {number} Offset in minutes east of UTC, or `NaN` when `timestampMs` is outside the `Date` range.
@@ -167,10 +171,19 @@ export abstract class TimeZone {
   }
 
   /**
-   * Converts a local date and time in this zone to a UTC timestamp, starting from an initial offset estimate
-   * in milliseconds and adjusting once if the offset at that timestamp differs. A local time inside a skipped
-   * hour (such as daylight saving start) moves forward past the skipped span; a repeated hour (such as
-   * daylight saving end) selects the occurrence matching `initialOffsetMs`.
+   * Converts a local date and time in this zone to a UTC timestamp, starting with a first estimate
+   * `localMs - initialOffsetMs` and adjusting once if the offset found there differs.
+   *
+   * For a skipped local time (when a forward offset change of any length skips over `localMs`), the adjusted
+   * lookup crosses the change and the method falls back to `localMs - Math.min(secondOffset, thirdOffset)`,
+   * moving forward past the skipped span by the size of the offset change.
+   *
+   * For a repeated local time (when a backward offset change of any length causes `localMs` to occur twice),
+   * an `initialOffsetMs` matching either occurrence's offset returns that occurrence on the first check; an
+   * `initialOffsetMs` matching neither occurrence reads the offset at `localMs - initialOffsetMs` and adjusts
+   * to whichever occurrence has that offset (or uses the smaller of the two read offsets if they differ).
+   *
+   * Returns `NaN` when an intermediate lookup falls outside the supported `Date` range `[-8.64e15, 8.64e15]`.
    *
    * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
    * @param {number} initialOffsetMs - Initial offset estimate in milliseconds east of UTC.

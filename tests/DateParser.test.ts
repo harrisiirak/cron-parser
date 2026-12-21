@@ -1,7 +1,7 @@
 import { DateParser } from '../src/DateParser';
 import { TimeZone } from '../src/TimeZone';
 
-/** The instant a date string stands for, as the production parser resolves it, or null. */
+/** The UTC timestamp a date string stands for, as DateParser resolves it, or null. */
 const parseDate = (text: string, displayZone: TimeZone): number | null =>
   DateParser.parse(text, displayZone)?.timestamp ?? null;
 
@@ -11,11 +11,11 @@ const newYork = TimeZone.from('America/New_York')!;
 
 afterEach(() => jest.useRealTimers());
 
-test('an ISO date and time without an offset is wall-clock time in the display zone', () => {
+test('an ISO date and time without an offset is local time in the display zone', () => {
   expect(parseDate('2024-03-10T12:00:00', tallinn)).toBe(Date.UTC(2024, 2, 10, 10));
 });
 
-test('an ISO offset fixes the instant', () => {
+test('an ISO offset fixes the UTC timestamp', () => {
   expect(parseDate('2024-03-10T12:00:00+05:00', tallinn)).toBe(Date.UTC(2024, 2, 10, 7));
 });
 
@@ -31,7 +31,7 @@ test('an ISO ordinal date resolves to its calendar date', () => {
   expect(parseDate('2024-070', utc)).toBe(Date.UTC(2024, 2, 10));
 });
 
-test('an SQL date and time is wall-clock time in the display zone', () => {
+test('an SQL date and time is local time in the display zone', () => {
   expect(parseDate('2024-03-10 12:00:00', tallinn)).toBe(Date.UTC(2024, 2, 10, 10));
 });
 
@@ -59,7 +59,7 @@ test('an HTTP date in asctime form is read as UTC', () => {
   expect(parseDate('Sun Mar 10 12:00:00 2024', tallinn)).toBe(Date.UTC(2024, 2, 10, 12));
 });
 
-test('the fixed format is wall-clock time in the display zone', () => {
+test('the fixed format is local time in the display zone', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00', tallinn)).toBe(Date.UTC(2024, 2, 10, 10));
 });
 
@@ -130,7 +130,7 @@ test('an RFC 2822 military zone letter gives a zero offset', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00 Z', utc)).toBe(Date.UTC(2024, 2, 10, 12));
 });
 
-test('an RFC 2822 abbreviation with no fixed offset is rejected', () => {
+test('the RFC 2822 UT abbreviation is not accepted', () => {
   expect(parseDate('Sun, 10 Mar 2024 12:00:00 UT', utc)).toBeNull();
 });
 
@@ -201,15 +201,15 @@ test('a four-digit year below 100 is that year', () => {
   expect(parseDate('0050-03-10T12:00', utc)).toBe(new Date('0050-03-10T12:00:00Z').getTime());
 });
 
-test('an instant past the range of Date is rejected', () => {
+test('a timestamp past the range of Date is rejected', () => {
   expect(parseDate('+275760-09-13T12', utc)).toBeNull();
 });
 
-test('the last instant of Date is accepted', () => {
+test('the last timestamp of Date is accepted', () => {
   expect(parseDate('+275760-09-13', utc)).toBe(8.64e15);
 });
 
-test('a date string near the Unix epoch keeps the fractional instant of the offset correction', () => {
+test('a date string near the Unix epoch keeps the fractional timestamp of the offset adjustment', () => {
   jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
   expect(parseDate('1970-01-01T02:59:59.999', TimeZone.from('Africa/Addis_Ababa')!)).toBe(-0.9999999990686774);
 });

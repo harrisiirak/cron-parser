@@ -48,8 +48,18 @@ interface CachedLocalTime {
  */
 export class CronDate {
   #timestamp: number;
+  /**
+   * Time zone this date is displayed in. Keeps the requested zone unless parsing a string produced an equal
+   * zone (in which case the parsed zone is kept), or copying/defaulting matched an equal base zone (including
+   * the host zone name for a system zone), in which case the base zone object is kept.
+   */
   #zone: TimeZone;
-  /** Offset and local date fields at #timestamp. Null until first read, and after every change to #timestamp. */
+  /**
+   * Cached UTC offset and local date fields for `#timestamp`. May already be populated on construction after
+   * parsing a string in an equal zone or copying into the source's own zone. `#moveTo` clears it
+   * unconditionally (so the next read refreshes the offset from `#zone` even when `#timestamp` is unchanged),
+   * while `#moveToKeepingOffset` clears it only when `#timestamp` changes.
+   */
   #cache: CachedLocalTime | null = null;
   #dstStart: number | null = null;
   #dstStartLandingHour: number | null = null;
@@ -201,20 +211,6 @@ export class CronDate {
   }
 
   /**
-   * Converts a local date and time in this zone to a UTC timestamp, starting from an initial offset estimate
-   * in milliseconds. A skipped hour moves forward past the skipped span; a repeated hour follows the
-   * occurrence selected by `initialOffsetMs`.
-   *
-   * @param {number} localMs - Local date and time encoded as UTC milliseconds.
-   * @param {number} initialOffsetMs - Initial offset estimate in milliseconds east of UTC.
-   * @returns {number} UTC timestamp in milliseconds. #moveTo turns values outside the Date range into NaN.
-   * @private
-   */
-  #toUtcTimestamp(localMs: number, initialOffsetMs: number): number {
-    return this.#zone.toUtcTimestamp(localMs, initialOffsetMs);
-  }
-
-  /**
    * The zone's offset at a UTC timestamp, in milliseconds.
    *
    * @param {number} ms - Milliseconds since 1970-01-01T00:00:00Z.
@@ -262,8 +258,9 @@ export class CronDate {
   }
 
   /**
-   * The cached offset and local date fields at the current timestamp, computed once and kept until the
-   * timestamp changes.
+   * Returns the cached offset and local date fields for `#timestamp`, computing them from `#zone` when
+   * `#cache` is null (on first read if not pre-populated by parsing or copying, or after a move clears
+   * `#cache`, even when `#timestamp` stays the same).
    *
    * @returns {CachedLocalTime}
    * @private
@@ -313,7 +310,7 @@ export class CronDate {
 
   /**
    * Truncates to the start of a local unit at `ms`, using `offsetMs` as the initial offset estimate so a
-   * repeated hour selects the intended occurrence.
+   * repeated local time selects the occurrence matching that estimate when it matches either occurrence.
    *
    * @param {number} ms - Milliseconds since 1970-01-01T00:00:00Z.
    * @param {number} unitMs - Unit length: MS_PER_MINUTE, MS_PER_HOUR or MS_PER_DAY.
@@ -323,7 +320,7 @@ export class CronDate {
    */
   #startOfLocal(ms: number, unitMs: number, offsetMs: number = this.#offsetMs(ms)): number {
     const local = ms + offsetMs;
-    return this.#toUtcTimestamp(Math.floor(local / unitMs) * unitMs, offsetMs);
+    return this.#zone.toUtcTimestamp(Math.floor(local / unitMs) * unitMs, offsetMs);
   }
 
   /**
@@ -410,7 +407,7 @@ export class CronDate {
    * @private
    */
   #shiftMonth(from: CachedLocalTime, delta: number): number {
-    return this.#toUtcTimestamp(
+    return this.#zone.toUtcTimestamp(
       CronDate.#replaceLocalFields(from, { month: from.fields.month + delta }),
       from.offset * MS_PER_MINUTE,
     );
@@ -426,7 +423,7 @@ export class CronDate {
   #startOfMonth(ms: number): number {
     const from = this.#localTimeAt(ms);
     const local = CronDate.#toLocalTimestamp(from.fields.year, from.fields.month - 1, 1, 0, 0, 0, 0);
-    return this.#toUtcTimestamp(local, from.offset * MS_PER_MINUTE);
+    return this.#zone.toUtcTimestamp(local, from.offset * MS_PER_MINUTE);
   }
 
   /**
@@ -441,9 +438,15 @@ export class CronDate {
   }
 
   /**
-   * Last millisecond of the calendar day of `from`: the next day's start, less one millisecond.
+   * Advances one calendar day from `from` keeping the time of day (resolved with `from.offset`), refreshes the
+   * offset and local fields from `#zone` at that timestamp, moves to the start of that day (`00:00:00.000`),
+   * refreshes the offset and local fields from `#zone` again (dropping any sub-millisecond fraction), re-resolves
+   * those fields with the refreshed offset, and subtracts 1 millisecond. When the next day's midnight is repeated
+   * by a backward offset change, stepping from a time of day that uses the later offset selects the second
+   * midnight, so subtracting 1 millisecond lands 1 millisecond before that later midnight (for example
+   * `2025-11-02T00:59:59.999-04:00` from `2025-11-01T12:00:00` in `America/Havana`).
    *
-   * @param {CachedLocalTime} from - Stored local time whose day is wanted.
+   * @param {CachedLocalTime} from - Stored local time to step from.
    * @returns {number}
    * @private
    */
@@ -473,7 +476,7 @@ export class CronDate {
    */
   addDay(): void {
     const offsetMs = this.#currentLocalTime().offset * MS_PER_MINUTE;
-    const shifted = this.#toUtcTimestamp(this.#timestamp + offsetMs + MS_PER_DAY, offsetMs);
+    const shifted = this.#zone.toUtcTimestamp(this.#timestamp + offsetMs + MS_PER_DAY, offsetMs);
     this.#moveTo(this.#startOfLocal(shifted, MS_PER_DAY));
   }
 

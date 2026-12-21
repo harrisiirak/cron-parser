@@ -39,14 +39,14 @@ describe('zone offsets', () => {
     expect(TimeZone.from('utc-5:30')!.offset(0)).toBe(-330);
   });
 
-  test('an IANA name gives the offset at the instant', () => {
+  test('an IANA name gives the offset at the timestamp', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.kind).toBe('iana');
     expect(tallinn.offset(Date.UTC(2024, 0, 1))).toBe(120);
     expect(tallinn.offset(Date.UTC(2024, 6, 1))).toBe(180);
   });
 
-  test('an IANA name in another letter case is the same zone', () => {
+  test('an IANA name in another letter case gives the same offset', () => {
     expect(TimeZone.from('europe/tallinn')!.offset(0)).toBe(180);
   });
 
@@ -81,7 +81,7 @@ describe('zone offsets', () => {
     expect(monrovia.offset(Date.parse('1971-06-01T00:00:00Z'))).toBe(-44.5);
   });
 
-  test('an instant before 1970 with milliseconds has a whole offset', () => {
+  test('a timestamp before 1970 with milliseconds has a whole offset', () => {
     expect(TimeZone.from('Europe/Tallinn')!.offset(-1)).toBe(180);
   });
 
@@ -105,20 +105,20 @@ describe('zone offsets', () => {
     expect(hebron.offset(Date.parse('2040-10-30T12:00:00Z'))).toBe(120);
   });
 
-  test('an instant at the end of the Date range has an offset', () => {
+  test('a timestamp at the end of the Date range has an offset', () => {
     expect(TimeZone.from('Etc/UTC')!.offset(8640000000000000)).toBe(0);
   });
 
-  test('a NaN instant has a NaN offset', () => {
+  test('a NaN timestamp has a NaN offset', () => {
     expect(TimeZone.from('Europe/Tallinn')!.offset(NaN)).toBeNaN();
   });
 
-  test('the first instant of the Date range has the offset of its zone', () => {
+  test('the first timestamp of the Date range has the offset of its zone', () => {
     // Local mean time of New York, -04:56:02, the same as one millisecond later.
     expect(TimeZone.from('America/New_York')!.offset(-8.64e15)).toBe(-296.03333333333336);
   });
 
-  test('the last instant of the Date range has the offset of its zone', () => {
+  test('the last timestamp of the Date range has the offset of its zone', () => {
     expect(TimeZone.from('Pacific/Kiritimati')!.offset(8.64e15)).toBe(840);
   });
 
@@ -128,7 +128,7 @@ describe('zone offsets', () => {
     expect(spy).toHaveBeenCalledWith('en-US', expect.objectContaining({ timeZone: 'Asia/Bangkok' }));
   });
 
-  test('a repeated lookup in the same cell does not ask Intl again', () => {
+  test('a repeated lookup in the same 3-day block does not ask Intl again', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const paris = TimeZone.from('Europe/Paris')!;
     const ms = Date.UTC(2024, 0, 1);
@@ -141,7 +141,7 @@ describe('zone offsets', () => {
     expect(spy.mock.calls.length).toBe(callsAfterFirst);
   });
 
-  test('the offset cache keeps 4096 cells of a zone', () => {
+  test('the offset cache keeps 4096 blocks of a zone', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
@@ -153,7 +153,7 @@ describe('zone offsets', () => {
     expect(spy.mock.calls.length).toBe(callsBefore);
   });
 
-  test('the offset cache drops its first cell when a 4097th cell is needed', () => {
+  test('the offset cache drops its first block when a 4097th block is needed', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
@@ -166,27 +166,27 @@ describe('zone offsets', () => {
     expect(spy.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
-  test('a wall-clock time that exists resolves to its instant', () => {
+  test('a local time that exists converts to its UTC timestamp', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.toUtcTimestamp(Date.UTC(2024, 0, 1, 12), 120 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
   });
 
-  test('a wall-clock time with a wrong guess still resolves to its instant', () => {
+  test('a local time with a wrong offset estimate still converts to its UTC timestamp', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.toUtcTimestamp(Date.UTC(2024, 0, 1, 12), 180 * 60000)).toBe(Date.UTC(2024, 0, 1, 10));
   });
 
-  test('a skipped wall-clock time moves forward by the gap', () => {
+  test('a skipped local time moves forward past the skipped time', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.toUtcTimestamp(Date.UTC(2024, 2, 31, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 2, 31, 1, 30));
   });
 
-  test('a repeated wall-clock time with the earlier offset as guess is the first pass', () => {
+  test('a repeated local time with the earlier offset estimate selects the first occurrence', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.toUtcTimestamp(Date.UTC(2024, 9, 27, 3, 30), 180 * 60000)).toBe(Date.UTC(2024, 9, 27, 0, 30));
   });
 
-  test('a repeated wall-clock time with the later offset as guess is the second pass', () => {
+  test('a repeated local time with the later offset estimate selects the second occurrence', () => {
     const tallinn = TimeZone.from('Europe/Tallinn')!;
     expect(tallinn.toUtcTimestamp(Date.UTC(2024, 9, 27, 3, 30), 120 * 60000)).toBe(Date.UTC(2024, 9, 27, 1, 30));
   });

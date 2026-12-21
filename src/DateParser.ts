@@ -15,7 +15,7 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Short English month names ordered January (index 0) through December (index 11). */
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** Minutes east of UTC for RFC 2822 obsolete zone names. `UT` is omitted because it has no fixed offset and is rejected. */
+/** Minutes east of UTC for accepted RFC 2822 obsolete zone abbreviations. `UT` is not accepted. */
 const OBSOLETE_OFFSETS: Partial<Record<string, number>> = {
   GMT: 0,
   EDT: -240,
@@ -79,11 +79,11 @@ const SQL_YMD_RE = new RegExp(`^${SQL_YMD}(?: ${SQL_TIME_ONLY})?$`);
 /** Anchored SQL time-only pattern. */
 const SQL_TIME_ONLY_RE = new RegExp(`^${SQL_TIME_ONLY}$`);
 
-/** Anchored RFC 2822 date-time pattern (applied after whitespace and comment cleanup). */
+/** Anchored RFC 2822 date-time pattern accepting two-, three-, or four-digit years (applied after comment and whitespace cleanup). */
 const RFC_2822_RE =
   /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s)?(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s(\d{2,4})\s(\d\d):(\d\d)(?::(\d\d))?\s(?:(UT|GMT|[ECMP][SD]T)|([Zz])|(?:([+-]\d\d)(\d\d)))$/;
 
-/** Anchored case-insensitive fixed-format date-time pattern (`DDD, D MMM YYYY HH:mm:ss`). */
+/** Anchored case-insensitive fixed-format date-time pattern, for example `Sun, 10 Mar 2024 12:00:00`. */
 const FIXED_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/i;
 
@@ -147,7 +147,7 @@ export interface ParsedDate {
 
 /**
  * Static parser for date strings across five formats tried in strict order:
- * ISO 8601, RFC 2822, SQL, fixed (`DDD, D MMM YYYY HH:mm:ss`), and HTTP (RFC 1123, RFC 850, asctime).
+ * ISO 8601, RFC 2822, SQL, fixed (for example `Sun, 10 Mar 2024 12:00:00`), and HTTP (RFC 1123, RFC 850, asctime).
  */
 export class DateParser {
   /**
@@ -258,7 +258,7 @@ export class DateParser {
 
   /**
    * Reads an RFC 2822 date-time string after removing comments and collapsing whitespace. Always returns a
-   * fixed-offset zone; rejects `UT` because it has no fixed offset.
+   * fixed-offset zone; `UT` is not accepted.
    *
    * @param {string} text - Candidate RFC 2822 string.
    * @returns {ParsedParts | null} Extracted parts with a fixed zone, or `null` if `text` does not match or uses `UT`.
@@ -285,8 +285,8 @@ export class DateParser {
   }
 
   /**
-   * Reads the case-insensitive fixed date format (`DDD, D MMM YYYY HH:mm:ss`) without a zone suffix, leaving
-   * `zone` as `null` so the caller's display zone applies.
+   * Reads the case-insensitive fixed date format (for example `Sun, 10 Mar 2024 12:00:00`) without a zone
+   * suffix, leaving `zone` as `null` so the caller's display zone applies.
    *
    * @param {string} text - Candidate fixed-format date string.
    * @returns {ParsedParts | null} Extracted parts with `zone: null`, or `null` if `text` does not match.
@@ -564,9 +564,9 @@ function parseTimeOfDay(hour?: string, minute?: string, second?: string, fractio
 
 /**
  * Expands a two-digit year using cutoff 60 (`00` to `60` -> 2000 to 2060, `61` to `99` -> 1961 to 1999) and
- * returns longer year strings unchanged as base-10 integers.
+ * returns three- or four-digit year strings unchanged as base-10 integers.
  *
- * @param {string} text - Two- or four-digit year token.
+ * @param {string} text - Two-, three-, or four-digit year token.
  * @returns {number} Full year number.
  */
 function expandYear(text: string): number {
