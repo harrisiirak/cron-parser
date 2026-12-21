@@ -623,6 +623,11 @@ describe('CronDate', () => {
       );
     });
 
+    test('a number whose local time is past the range of Date in a zone far from UTC is rejected', () => {
+      const ms = 8.64e15 - 3 * 86_400_000;
+      expect(() => new CronDate(ms, 'UTC+99')).toThrow(`CronDate: unhandled timestamp: ${ms}`);
+    });
+
     test('a string whose local time is past the range of Date is rejected', () => {
       expect(() => new CronDate('+275760-09-13T00:00:00Z', 'UTC+3')).toThrow(
         'CronDate: unhandled timestamp: +275760-09-13T00:00:00Z',
@@ -738,7 +743,7 @@ describe('CronDate', () => {
     });
   });
 
-  describe('year steps and day boundaries', () => {
+  describe('day boundaries', () => {
     test('the end of a day whose next midnight repeats, from just after midnight, is 23:59:59.999', () => {
       const d = new CronDate('2025-11-01T00:30:00', 'America/Havana');
       d.setEndOfDay();
@@ -781,6 +786,23 @@ describe('CronDate', () => {
 
     test('a fixed zone has no transition day at the start of the Date range', () => {
       expect(new CronDate(-8.64e15, 'UTC').isDstTransitionDay()).toBe(false);
+    });
+
+    test('a fixed zone has no transition day at the end of the Date range', () => {
+      expect(new CronDate(8639999956800000, 'UTC-12').isDstTransitionDay()).toBe(false);
+      expect(new CronDate(8.64e15, 'UTC-5:30').isDstTransitionDay()).toBe(false);
+    });
+
+    test('a step whose local time is past the range of Date leaves an invalid date', () => {
+      const forward = new CronDate(8639999989200000, 'UTC+3');
+      forward.addSecond();
+      expect(forward.getTime()).toBeNaN();
+      expect(forward.toJSON()).toBeNull();
+
+      const back = new CronDate(-8639999913600000, 'UTC-5:30');
+      back.subtractDay();
+      expect(back.getTime()).toBeNaN();
+      expect(back.toJSON()).toBeNull();
     });
 
     test('a step past the range of Date leaves an invalid date', () => {

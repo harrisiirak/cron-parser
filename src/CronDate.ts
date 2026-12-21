@@ -119,7 +119,8 @@ export class CronDate {
 
   /**
    * Whether the local time of an instant in range falls outside the Date range, so no local fields exist for it.
-   * Only instants within a couple of days of either end of the range can.
+   * Only instants within five days of either end of the range can, as no zone is more than about four days
+   * from UTC (UTC+99:99).
    *
    * @param {number} timestampMs - UTC timestamp in milliseconds, already inside the Date range.
    * @param {TimeZone} zone - The zone the local time is read in.
@@ -127,7 +128,7 @@ export class CronDate {
    * @private
    */
   static #localTimeOutOfRange(timestampMs: number, zone: TimeZone): boolean {
-    if (Math.abs(timestampMs) <= MAX_TIMESTAMP_MS - 2 * MS_PER_DAY) {
+    if (Math.abs(timestampMs) <= MAX_TIMESTAMP_MS - 5 * MS_PER_DAY) {
       return false;
     }
     return !(Math.abs(timestampMs + zone.offset(timestampMs) * MS_PER_MINUTE) <= MAX_TIMESTAMP_MS);
@@ -308,8 +309,19 @@ export class CronDate {
    * @private
    */
   #moveTo(ms: number): void {
-    this.#timestamp = Math.abs(ms) <= MAX_TIMESTAMP_MS ? ms : NaN;
+    this.#timestamp = this.#reachable(ms);
     this.#cache = null;
+  }
+
+  /**
+   * The timestamp itself when both it and its local time are inside the Date range, otherwise NaN.
+   *
+   * @param {number} ms - Milliseconds since 1970-01-01T00:00:00Z.
+   * @returns {number}
+   * @private
+   */
+  #reachable(ms: number): number {
+    return Math.abs(ms) <= MAX_TIMESTAMP_MS && !CronDate.#localTimeOutOfRange(ms, this.#zone) ? ms : NaN;
   }
 
   /**
@@ -319,7 +331,7 @@ export class CronDate {
    * @private
    */
   #moveToKeepingOffset(ms: number): void {
-    const next = Math.abs(ms) <= MAX_TIMESTAMP_MS ? ms : NaN;
+    const next = this.#reachable(ms);
     if (next !== this.#timestamp) {
       this.#cache = null;
     }
@@ -740,10 +752,13 @@ export class CronDate {
    * @returns {boolean} True when the offset one second before the start of the day differs from the offset at its end
    */
   isDstTransitionDay(): boolean {
+    if (this.#zone.kind === 'fixed') {
+      // A fixed zone never changes its offset. Only a day that ends past the Date range, or no date at all, reads as a change.
+      const local = this.#timestamp + this.#zone.offset(this.#timestamp) * MS_PER_MINUTE;
+      return !((Math.floor(local / MS_PER_DAY) + 1) * MS_PER_DAY - 1 <= MAX_TIMESTAMP_MS);
+    }
     const start = this.#startOfDay(this.#currentLocalTime());
-    // A fixed zone has one offset at every instant, even where the second before the day is outside the Date range
-    const before = this.#zone.offset(this.#zone.kind === 'fixed' ? this.#timestamp : start - MS_PER_SECOND);
-    return before !== this.#zone.offset(this.#endOfDay(this.#currentLocalTime()));
+    return this.#zone.offset(start - MS_PER_SECOND) !== this.#zone.offset(this.#endOfDay(this.#currentLocalTime()));
   }
 
   /**
