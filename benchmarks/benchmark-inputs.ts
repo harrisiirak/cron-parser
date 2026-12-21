@@ -1,6 +1,8 @@
 export interface BenchmarkInput {
   pattern: string;
   description?: string;
+  tz?: string;
+  label?: string;
 }
 
 export const benchmarkInputs: BenchmarkInput[] = [
@@ -25,4 +27,8 @@ export const benchmarkInputs: BenchmarkInput[] = [
   { pattern: '0 0 0 * * 5#3', description: 'At midnight on the 3rd Friday of every month' },
   { pattern: '0 0 0 8 * 5#3', description: 'At midnight on the 8th or the 3rd Friday of every month' },
   { pattern: '0 0 0 15 * 5#3', description: 'At midnight on the 15th or the 3rd Friday of every month' },
+  { pattern: '* * * * * *', tz: 'Europe/Tallinn', label: '* * * * * * [Europe/Tallinn]' },
+  { pattern: '0 * * 1,4-10,L * *', tz: 'Europe/Tallinn', label: '0 * * 1,4-10,L * * [Europe/Tallinn]' },
+  { pattern: '0 0 0 * * 5#3', tz: 'Europe/Tallinn', label: '0 0 0 * * 5#3 [Europe/Tallinn]' },
+  { pattern: '0 15 */5 5 *', tz: 'Europe/Tallinn', label: '0 15 */5 5 * [Europe/Tallinn]' },
 ];
