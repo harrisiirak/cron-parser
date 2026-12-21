@@ -1,4 +1,4 @@
-import { Zone, fixedZone, getIanaZone, resolveLocal } from './zoneOffsets';
+import { Zone, fixOffset, fixedZone, getIanaZone } from './zoneOffsets';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -78,12 +78,24 @@ interface Reading {
  * zone when the string names no zone or offset and the format implies none.
  */
 export function parseDate(text: string, displayZone: Zone): number | null {
+  return parseZonedDate(text, displayZone)?.instant ?? null;
+}
+
+/** A parsed date: its instant, the offset the baseline kept with it, and the zone the string was read in. */
+export interface ParsedDate {
+  instant: number;
+  offset: number;
+  zone: Zone;
+}
+
+/** As parseDate, but also giving the offset and the zone the instant was resolved in. */
+export function parseZonedDate(text: string, displayZone: Zone): ParsedDate | null {
   for (const read of [readIso, readRfc2822, readSql, readFixed, readHttp]) {
     const reading = read(text);
     if (reading !== null) {
-      const instant = resolve(reading, displayZone);
-      if (instant !== null) {
-        return instant;
+      const resolved = resolve(reading, displayZone);
+      if (resolved !== null) {
+        return resolved;
       }
     }
   }
@@ -272,11 +284,11 @@ function weekdayOf(name: string): number {
 }
 
 /** Resolves a reading to an instant, or null when a field is out of range or the weekday disagrees. */
-function resolve(reading: Reading, displayZone: Zone): number | null {
+function resolve(reading: Reading, displayZone: Zone): ParsedDate | null {
   const { date, clock, zone: written } = reading;
   const zone = written ?? displayZone;
   const now = Date.now();
-  const guessMs = zone.offset(now) * MS_PER_MINUTE;
+  const guess = zone.offset(now);
 
   let dayStart: number | null;
   if (date.kind === 'week') {
@@ -284,7 +296,7 @@ function resolve(reading: Reading, displayZone: Zone): number | null {
   } else if (date.kind === 'ordinal') {
     dayStart = ordinalStart(date.year, date.ordinal);
   } else {
-    dayStart = calendarStart(date, now + guessMs);
+    dayStart = calendarStart(date, now + guess * 60 * 1000);
   }
   if (dayStart === null || !clockIsValid(clock)) {
     return null;
@@ -301,7 +313,8 @@ function resolve(reading: Reading, displayZone: Zone): number | null {
     clock.second,
     clock.millisecond,
   );
-  const instant = resolveLocal(zone, local, guessMs);
+  const fixed = fixOffset(zone, local, guess);
+  const { instant } = fixed;
   if (!(Math.abs(instant) <= MAX_INSTANT_MS)) {
     return null;
   }
@@ -311,7 +324,7 @@ function resolve(reading: Reading, displayZone: Zone): number | null {
       return null;
     }
   }
-  return instant;
+  return { instant, offset: fixed.offset, zone };
 }
 
 /**

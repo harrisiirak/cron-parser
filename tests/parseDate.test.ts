@@ -184,8 +184,13 @@ test('a week date with week 0 and no weekday reads as today at midnight', () => 
 });
 
 test('an SQL time with a zone name and no date is today in that zone', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T08:00:00Z'));
-  expect(parseDate('12:00:00 Europe/Tallinn', utc)).toBe(Date.UTC(2026, 11, 20, 10));
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  expect(parseDate('12:00:00 Europe/Tallinn', utc)).toBe(Date.UTC(2026, 11, 21, 10));
+});
+
+test('a time with no date is today in the display zone', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  expect(parseDate('12:00:00', tallinn)).toBe(Date.UTC(2026, 11, 21, 10));
 });
 
 test('a four-digit year below 100 is that year', () => {
@@ -198,4 +203,9 @@ test('an instant past the range of Date is rejected', () => {
 
 test('the last instant of Date is accepted', () => {
   expect(parseDate('+275760-09-13', utc)).toBe(8.64e15);
+});
+
+test('a date string near the Unix epoch keeps the fractional instant of the offset correction', () => {
+  jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+  expect(parseDate('1970-01-01T02:59:59.999', getZone('Africa/Addis_Ababa')!)).toBe(-0.9999999990686774);
 });

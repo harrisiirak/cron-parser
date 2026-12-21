@@ -10,6 +10,7 @@ export interface Zone {
 const MAX_INSTANT_MS = 8.64e15;
 const MS_PER_SECOND = 1_000;
 const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = 86_400_000;
 
 /** Length of one cell of the offset cache. */
 export const OFFSET_CELL_MS = 259_200_000; // 3 days
@@ -64,19 +65,31 @@ function parseFixedSpecifier(lowered: string): number | null {
   return sign === '-' && total !== 0 ? -total : total;
 }
 
+/**
+ * Days from 1970-01-01 to a proleptic Gregorian date. Day counts stay exact beyond the range of Date, so the
+ * wall clock of an instant at either end of that range is still a number.
+ */
+function dayNumber(year: number, month: number, day: number): number {
+  const shifted = month <= 2 ? year - 1 : year;
+  const era = Math.floor(shifted / 400);
+  const yearOfEra = shifted - era * 400;
+  const dayOfYear = Math.floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1;
+  const dayOfEra = yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
 /** The offset in minutes at a whole-millisecond instant, read from Intl wall-clock fields. */
 function directOffset(formatter: Intl.DateTimeFormat, instant: number): number {
   const fields: Record<string, string> = {};
   for (const part of formatter.formatToParts(new Date(instant))) {
     fields[part.type] = part.value;
   }
-  const year = Number(fields.year);
-  const wall = new Date(0);
-  wall.setUTCFullYear(fields.era === 'BC' ? 1 - year : year, Number(fields.month) - 1, Number(fields.day));
-  wall.setUTCHours(Number(fields.hour), Number(fields.minute), Number(fields.second), 0);
+  const year = fields.era === 'BC' ? 1 - Number(fields.year) : Number(fields.year);
+  const secondsOfDay = Number(fields.hour) * 3600 + Number(fields.minute) * 60 + Number(fields.second);
+  const wallMs = dayNumber(year, Number(fields.month), Number(fields.day)) * MS_PER_DAY + secondsOfDay * MS_PER_SECOND;
 
   const wholeSecond = instant - (((instant % MS_PER_SECOND) + MS_PER_SECOND) % MS_PER_SECOND);
-  return (wall.getTime() - wholeSecond) / MS_PER_MINUTE;
+  return (wallMs - wholeSecond) / MS_PER_MINUTE;
 }
 
 function clampInstant(ms: number): number {
@@ -189,4 +202,34 @@ export function resolveLocal(zone: Zone, localMs: number, guessOffsetMs: number)
     return candidate;
   }
   return localMs - Math.min(secondOffset, thirdOffset);
+}
+
+/** An instant and the offset, in minutes, that the baseline stored with it. */
+export interface FixedInstant {
+  instant: number;
+  offset: number;
+}
+
+/**
+ * Resolves a wall-clock time in a zone to an instant for the setters and the parser. The guess is in minutes,
+ * and each correction is scaled as minutes times 60 then times 1000, with the same two-step subtraction as
+ * the baseline, so an offset with seconds rounds the same way. Results are not rounded to whole milliseconds.
+ * The offset is the one the correction settled on, which in a window where the offset changes can differ
+ * from the zone's offset at the instant; the baseline kept that value.
+ */
+export function fixOffset(zone: Zone, localMs: number, guessMinutes: number): FixedInstant {
+  let utcGuess = localMs - guessMinutes * 60 * 1000;
+  const secondOffset = zone.offset(utcGuess);
+  if (secondOffset === guessMinutes) {
+    return { instant: utcGuess, offset: guessMinutes };
+  }
+  utcGuess -= (secondOffset - guessMinutes) * 60 * 1000;
+  const thirdOffset = zone.offset(utcGuess);
+  if (secondOffset === thirdOffset) {
+    return { instant: utcGuess, offset: secondOffset };
+  }
+  return {
+    instant: localMs - Math.min(secondOffset, thirdOffset) * 60 * 1000,
+    offset: Math.max(secondOffset, thirdOffset),
+  };
 }

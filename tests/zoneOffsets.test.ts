@@ -108,6 +108,15 @@ describe('zone offsets', () => {
     expect(getZone('Europe/Tallinn')!.offset(NaN)).toBeNaN();
   });
 
+  test('the first instant of the Date range has the offset of its zone', () => {
+    // Local mean time of New York, -04:56:02, the same as one millisecond later.
+    expect(getZone('America/New_York')!.offset(-8.64e15)).toBe(-296.03333333333336);
+  });
+
+  test('the last instant of the Date range has the offset of its zone', () => {
+    expect(getZone('Pacific/Kiritimati')!.offset(8.64e15)).toBe(840);
+  });
+
   test('the offset lookup formats with the en-US locale', () => {
     const spy = jest.spyOn(Intl, 'DateTimeFormat');
     expect(getZone('Asia/Bangkok')!.offset(0)).toBe(420);
@@ -127,21 +136,29 @@ describe('zone offsets', () => {
     expect(spy.mock.calls.length).toBe(callsAfterFirst);
   });
 
-  test('the offset cache forgets old cells once it is full', () => {
+  test('the offset cache keeps 4096 cells of a zone', () => {
     const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
-    const kathmandu = getZone('Asia/Kathmandu')!;
-    // More cells than the cache keeps (4096), so the first ones are dropped.
-    const cellCount = 5000;
-    for (let index = 0; index < cellCount; index++) {
-      kathmandu.offset(index * OFFSET_CELL_MS);
+    const chatham = getZone('Pacific/Chatham')!;
+    for (let index = 0; index < 4096; index++) {
+      chatham.offset(index * OFFSET_CELL_MS);
     }
 
-    const callsBeforeNewest = spy.mock.calls.length;
-    kathmandu.offset((cellCount - 1) * OFFSET_CELL_MS);
-    expect(spy.mock.calls.length).toBe(callsBeforeNewest);
+    const callsBefore = spy.mock.calls.length;
+    chatham.offset(0);
+    expect(spy.mock.calls.length).toBe(callsBefore);
+  });
 
-    kathmandu.offset(0);
-    expect(spy.mock.calls.length).toBeGreaterThan(callsBeforeNewest);
+  test('the offset cache drops its first cell when a 4097th cell is needed', () => {
+    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const chatham = getZone('Pacific/Chatham')!;
+    for (let index = 0; index < 4096; index++) {
+      chatham.offset(index * OFFSET_CELL_MS);
+    }
+
+    chatham.offset(4096 * OFFSET_CELL_MS);
+    const callsBefore = spy.mock.calls.length;
+    chatham.offset(0);
+    expect(spy.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
   test('a wall-clock time that exists resolves to its instant', () => {

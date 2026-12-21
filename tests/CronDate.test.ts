@@ -588,6 +588,13 @@ describe('CronDate', () => {
       expect(new CronDate(new CronDate(0, 'UTC'), 'Europe/Tallinn').toJSON()).toBe('1970-01-01T03:00:00.000+03:00');
     });
 
+    test('a parsed time in the window of an offset change keeps the offset the parse settled on', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59.999', 'Africa/Bissau');
+      expect(d.getTime()).toBe(157769999999);
+      expect(d.toJSON()).toBe('1975-01-01T00:59:59.999+00:00');
+    });
+
     test('a copy carries the daylight saving markers', () => {
       const source = new CronDate('2024-03-31T02:30:00', 'Europe/Tallinn');
       source.applyDateOperation(DateMathOp.Add, TimeUnit.Hour, 1);
@@ -672,6 +679,13 @@ describe('CronDate', () => {
 
     test('a setter value that is not a number is rejected', () => {
       expect(() => new CronDate(0, 'UTC').setSeconds(NaN)).toThrow('Invalid unit value NaN');
+    });
+
+    test('setting the year near the Unix epoch keeps the fractional instant of the offset correction', () => {
+      const d = new CronDate('1901-01-01T02:59:59.999', 'Africa/Addis_Ababa');
+      d.setFullYear(1970);
+      expect(d.getTime()).toBe(-0.9999999990686774);
+      expect(d.toISOString()).toBe('1970-01-01T00:00:00.000Z');
     });
   });
 
