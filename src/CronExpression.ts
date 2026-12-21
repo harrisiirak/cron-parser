@@ -332,9 +332,10 @@ export class CronExpression {
   /**
    * Generate a string representation of the cron expression.
    * @param {boolean} [includeSeconds] - Whether to include the seconds field in the string representation.
-   * When omitted, seconds are included unless they are exactly `[0]`, so that
-   * re-parsing the output yields the same schedule. Pass `false` to always
-   * discard seconds.
+   * When omitted, the field count of the parsed input is kept: seconds are
+   * included when the input had a seconds field. For hand-built fields
+   * without a raw value, seconds are included unless they are exactly `[0]`.
+   * Pass `true` or `false` to force either form.
    * @returns {string} - The string representation of the cron expression.
    * @memberof CronExpression
    * @public
@@ -404,7 +405,8 @@ export class CronExpression {
     // Calculate if the current date matches the day of month and day of week fields.
     const matchedDOM =
       CronExpression.#matchSchedule(currentDate.getDate(), this.#fields.dayOfMonth.values) ||
-      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth());
+      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth()) ||
+      (this.#fields.dayOfMonth.hasLastWeekdayChar && currentDate.isLastBusinessDayOfMonth());
     const nthDay = this.#fields.dayOfWeek.nthDay;
     const matchedDOW =
       (CronExpression.#matchSchedule(currentDate.getDay(), this.#fields.dayOfWeek.values) &&
