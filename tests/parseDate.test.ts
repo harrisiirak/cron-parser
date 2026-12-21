@@ -1,5 +1,9 @@
-import { parseDate } from '../src/utils/parseDate';
-import { getZone } from '../src/utils/zoneOffsets';
+import { parseZonedDate } from '../src/utils/parseDate';
+import { Zone, getZone } from '../src/utils/zoneOffsets';
+
+/** The instant a date string stands for, as the production parser resolves it, or null. */
+const parseDate = (text: string, displayZone: Zone): number | null =>
+  parseZonedDate(text, displayZone)?.instant ?? null;
 
 const utc = getZone('UTC')!;
 const tallinn = getZone('Europe/Tallinn')!;

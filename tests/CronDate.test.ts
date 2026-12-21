@@ -595,6 +595,56 @@ describe('CronDate', () => {
       expect(d.toJSON()).toBe('1975-01-01T00:59:59.999+00:00');
     });
 
+    test('a weekday that agrees with the wall clock the parse settled on is accepted', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('Wed, 31 Dec 1974 23:59:59', 'Africa/Bissau');
+      expect(d.getTime()).toBe(157769999000);
+      expect(d.toJSON()).toBe('1975-01-01T00:59:59.000+00:00');
+    });
+
+    test('a weekday that disagrees with the wall clock the parse settled on is rejected', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      expect(() => new CronDate('Tue, 31 Dec 1974 23:59:59', 'Africa/Bissau')).toThrow(
+        'CronDate: unhandled timestamp: Tue, 31 Dec 1974 23:59:59',
+      );
+    });
+
+    test('subtracting a day from a parsed time in the window of an offset change reads the zone offset at the result', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59', 'Africa/Bissau');
+      d.subtractDay();
+      expect(d.getTime()).toBe(157769999000);
+      expect(d.toJSON()).toBe('1974-12-31T23:59:59.000-01:00');
+      expect(d.getUTCOffset()).toBe(-60);
+      expect(d.isDstTransitionDay()).toBe(false);
+    });
+
+    test('subtracting an hour from a parsed time in the window of an offset change reads the zone offset at the result', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59', 'Africa/Bissau');
+      d.subtractHour();
+      expect(d.getTime()).toBe(157769999000);
+      expect(d.toJSON()).toBe('1974-12-31T23:59:59.000-01:00');
+      expect(d.getUTCOffset()).toBe(-60);
+    });
+
+    test('subtracting a month from a parsed time in the window of an offset change reads the zone offset at the result', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59', 'Africa/Bissau');
+      d.subtractMonth();
+      expect(d.getTime()).toBe(157769999000);
+      expect(d.toJSON()).toBe('1974-12-31T23:59:59.000-01:00');
+      expect(d.getUTCOffset()).toBe(-60);
+    });
+
+    test('setting the end of the day after a parse reads the zone offset at the result', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2024-01-01T00:00:00Z'));
+      const d = new CronDate('1923-12-31T23:47:11.999', 'Asia/Jakarta');
+      d.setEndOfDay();
+      expect(d.getTime()).toBe(-1451719200001);
+      expect(d.toJSON()).toBe('1923-12-31T23:47:11.999+07:07');
+    });
+
     test('a copy carries the daylight saving markers', () => {
       const source = new CronDate('2024-03-31T02:30:00', 'Europe/Tallinn');
       source.applyDateOperation(DateMathOp.Add, TimeUnit.Hour, 1);

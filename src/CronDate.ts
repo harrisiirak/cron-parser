@@ -268,8 +268,19 @@ export class CronDate {
    * @private
    */
   #moveTo(ms: number): void {
+    this.#timestamp = Math.abs(ms) <= MAX_INSTANT_MS ? ms : NaN;
+    this.#cache = null;
+  }
+
+  /**
+   * Moves to an instant the way the baseline's set, plus and minus did: the offset is read from the zone,
+   * except that an instant equal to the current one keeps the offset the current date holds.
+   *
+   * @param {number} ms - Milliseconds since the epoch.
+   * @private
+   */
+  #moveToKeepingOffset(ms: number): void {
     const next = Math.abs(ms) <= MAX_INSTANT_MS ? ms : NaN;
-    // An unchanged instant keeps the offset it holds, as the baseline's clone did.
     if (next !== this.#timestamp) {
       this.#cache = null;
     }
@@ -435,7 +446,7 @@ export class CronDate {
    */
   addYear(): void {
     const from = this.#current();
-    this.#moveTo(this.#resolveSet(from, { year: from.wall.year + 1 }));
+    this.#moveToKeepingOffset(this.#resolveSet(from, { year: from.wall.year + 1 }));
   }
 
   /**
@@ -480,7 +491,7 @@ export class CronDate {
    */
   subtractYear(): void {
     const from = this.#current();
-    this.#moveTo(this.#resolveSet(from, { year: from.wall.year - 1 }));
+    this.#moveToKeepingOffset(this.#resolveSet(from, { year: from.wall.year - 1 }));
   }
 
   /**
@@ -735,7 +746,7 @@ export class CronDate {
    * Sets the time to the start of the day (00:00:00.000) in the current timezone.
    */
   setStartOfDay(): void {
-    this.#moveTo(this.#startOfDay(this.#current()));
+    this.#moveToKeepingOffset(this.#startOfDay(this.#current()));
   }
 
   /**
@@ -847,7 +858,7 @@ export class CronDate {
     }
     const current = this.#current();
     if (current.wall[unit] !== value) {
-      this.#moveTo(this.#resolveSet(current, { [unit]: value }));
+      this.#moveToKeepingOffset(this.#resolveSet(current, { [unit]: value }));
     }
   }
 

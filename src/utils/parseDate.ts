@@ -1,6 +1,5 @@
 import { Zone, fixOffset, fixedZone, getIanaZone } from './zoneOffsets';
 
-const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
 /** The largest instant a Date can hold, on either side of the epoch. */
 const MAX_INSTANT_MS = 8.64e15;
@@ -72,15 +71,6 @@ interface Reading {
   zone: Zone | null;
 }
 
-/**
- * A date string to epoch milliseconds, or null when none of the five formats accepts it.
- * displayZone is the zone the caller will show the date in; it is the interpretation
- * zone when the string names no zone or offset and the format implies none.
- */
-export function parseDate(text: string, displayZone: Zone): number | null {
-  return parseZonedDate(text, displayZone)?.instant ?? null;
-}
-
 /** A parsed date: its instant, the offset the baseline kept with it, and the zone the string was read in. */
 export interface ParsedDate {
   instant: number;
@@ -88,7 +78,11 @@ export interface ParsedDate {
   zone: Zone;
 }
 
-/** As parseDate, but also giving the offset and the zone the instant was resolved in. */
+/**
+ * The instant a date string stands for, with the offset and zone it was resolved in, or null when none of the
+ * five formats accepts it. displayZone is the zone the caller will show the date in; it is the interpretation
+ * zone when the string names no zone or offset and the format implies none.
+ */
 export function parseZonedDate(text: string, displayZone: Zone): ParsedDate | null {
   for (const read of [readIso, readRfc2822, readSql, readFixed, readHttp]) {
     const reading = read(text);
@@ -319,7 +313,8 @@ function resolve(reading: Reading, displayZone: Zone): ParsedDate | null {
     return null;
   }
   if (date.kind === 'calendar' && date.year !== undefined && date.weekday) {
-    const wall = instant + zone.offset(instant) * MS_PER_MINUTE;
+    // The wall clock of the offset the parse settled on, the one the baseline stored and checked against.
+    const wall = instant + fixed.offset * 60 * 1000;
     if (weekdayAt(wall) !== date.weekday) {
       return null;
     }
