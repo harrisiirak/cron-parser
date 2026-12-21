@@ -21,6 +21,15 @@ const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
+
+type StartUnit = TimeUnit.Minute | TimeUnit.Hour | TimeUnit.Day | TimeUnit.Month;
+
+const MS_PER_UNIT = {
+  [TimeUnit.Minute]: MS_PER_MINUTE,
+  [TimeUnit.Hour]: MS_PER_HOUR,
+  [TimeUnit.Day]: MS_PER_DAY,
+} as const;
+
 /** Largest timestamp in milliseconds since 1970-01-01T00:00:00Z supported by Date, on either side of zero. */
 const MAX_TIMESTAMP_MS = 8.64e15;
 
@@ -298,29 +307,37 @@ export class CronDate {
   }
 
   /**
-   * The last whole second before a unit boundary.
+   * Last second of the previous unit, one second before `start`.
    *
-   * @param {number} boundary - Start of the unit following the one wanted, in milliseconds.
+   * @param {number} start - Start of a minute, hour, day or month, in milliseconds.
    * @returns {number}
    * @private
    */
-  #lastSecondBefore(boundary: number): number {
-    return boundary - MS_PER_SECOND;
+  #endOfPrevious(start: number): number {
+    return start - MS_PER_SECOND;
   }
 
   /**
-   * Truncates to the start of a local unit at `ms`, using `offsetMs` as the initial offset estimate so a
-   * repeated local time selects the occurrence matching that estimate when it matches either occurrence.
+   * Start of the minute, hour, day or month that `ms` is in. `offsetMs` is the first guess, so when DST
+   * repeats the start time we stay on the same side of the change. Returns `ms` itself when it is already
+   * at the start.
    *
    * @param {number} ms - Milliseconds since 1970-01-01T00:00:00Z.
-   * @param {number} unitMs - Unit length: MS_PER_MINUTE, MS_PER_HOUR or MS_PER_DAY.
-   * @param {number} [offsetMs] - Initial offset estimate in milliseconds.
+   * @param {StartUnit} unit - Minute, hour, day or month.
+   * @param {number} [offsetMs] - Offset to try first, in milliseconds.
    * @returns {number}
    * @private
    */
-  #startOfLocal(ms: number, unitMs: number, offsetMs: number = this.#offsetMs(ms)): number {
+  #startOf(ms: number, unit: StartUnit, offsetMs: number = this.#offsetMs(ms)): number {
     const local = ms + offsetMs;
-    return this.#zone.toUtcTimestamp(Math.floor(local / unitMs) * unitMs, offsetMs);
+    let start: number;
+    if (unit === TimeUnit.Month) {
+      const { year, month } = this.#localTimeAt(ms).fields;
+      start = CronDate.#toLocalTimestamp(year, month - 1, 1, 0, 0, 0, 0);
+    } else {
+      start = Math.floor(local / MS_PER_UNIT[unit]) * MS_PER_UNIT[unit];
+    }
+    return start === local ? ms : this.#zone.toUtcTimestamp(start, offsetMs);
   }
 
   /**
@@ -414,19 +431,6 @@ export class CronDate {
   }
 
   /**
-   * Start of the calendar month of `ms`, using `ms`'s own offset as the initial estimate.
-   *
-   * @param {number} ms - Milliseconds since 1970-01-01T00:00:00Z.
-   * @returns {number}
-   * @private
-   */
-  #startOfMonth(ms: number): number {
-    const from = this.#localTimeAt(ms);
-    const local = CronDate.#toLocalTimestamp(from.fields.year, from.fields.month - 1, 1, 0, 0, 0, 0);
-    return this.#zone.toUtcTimestamp(local, from.offset * MS_PER_MINUTE);
-  }
-
-  /**
    * Requests local midnight (`00:00:00.000`) of `from`'s calendar day, resolved in one step using `from.offset`
    * as the initial offset estimate. When midnight is skipped by a forward offset change, the resulting local
    * time is later (for example `01:00:00.000`).
@@ -472,7 +476,7 @@ export class CronDate {
    * Adds one month to the current CronDate.
    */
   addMonth(): void {
-    this.#moveTo(this.#startOfMonth(this.#shiftMonth(this.#currentLocalTime(), 1)));
+    this.#moveTo(this.#startOf(this.#shiftMonth(this.#currentLocalTime(), 1), TimeUnit.Month));
   }
 
   /**
@@ -481,21 +485,21 @@ export class CronDate {
   addDay(): void {
     const offsetMs = this.#currentLocalTime().offset * MS_PER_MINUTE;
     const shifted = this.#zone.toUtcTimestamp(this.#timestamp + offsetMs + MS_PER_DAY, offsetMs);
-    this.#moveTo(this.#startOfLocal(shifted, MS_PER_DAY));
+    this.#moveTo(this.#startOf(shifted, TimeUnit.Day));
   }
 
   /**
    * Adds one hour to the current CronDate.
    */
   addHour(): void {
-    this.#moveTo(this.#startOfLocal(this.#timestamp + MS_PER_HOUR, MS_PER_HOUR));
+    this.#moveTo(this.#startOf(this.#timestamp + MS_PER_HOUR, TimeUnit.Hour));
   }
 
   /**
    * Adds one minute to the current CronDate.
    */
   addMinute(): void {
-    this.#moveTo(this.#startOfLocal(this.#timestamp + MS_PER_MINUTE, MS_PER_MINUTE));
+    this.#moveTo(this.#startOf(this.#timestamp + MS_PER_MINUTE, TimeUnit.Minute));
   }
 
   /**
@@ -521,8 +525,8 @@ export class CronDate {
    */
   subtractMonth(): void {
     const back = this.#shiftMonth(this.#currentLocalTime(), -1);
-    const startOfThisMonth = this.#startOfMonth(this.#shiftMonth(this.#localTimeAt(back), 1));
-    this.#moveTo(this.#lastSecondBefore(startOfThisMonth));
+    const startOfThisMonth = this.#startOf(this.#shiftMonth(this.#localTimeAt(back), 1), TimeUnit.Month);
+    this.#moveTo(this.#endOfPrevious(startOfThisMonth));
   }
 
   /**
@@ -534,11 +538,11 @@ export class CronDate {
    */
   subtractDay(): void {
     const day = this.#currentLocalTime().fields.day;
-    let result = this.#lastSecondBefore(
-      this.#startOfLocal(this.#timestamp, MS_PER_DAY, this.#currentLocalTime().offset * MS_PER_MINUTE),
+    let result = this.#endOfPrevious(
+      this.#startOf(this.#timestamp, TimeUnit.Day, this.#currentLocalTime().offset * MS_PER_MINUTE),
     );
     if (this.#localTimeAt(result).fields.day === day) {
-      result = this.#lastSecondBefore(this.#startOfLocal(result, MS_PER_DAY));
+      result = this.#endOfPrevious(this.#startOf(result, TimeUnit.Day));
     }
     this.#moveTo(result);
   }
@@ -549,8 +553,8 @@ export class CronDate {
    */
   subtractHour(): void {
     this.#moveTo(
-      this.#lastSecondBefore(
-        this.#startOfLocal(this.#timestamp, MS_PER_HOUR, this.#currentLocalTime().offset * MS_PER_MINUTE),
+      this.#endOfPrevious(
+        this.#startOf(this.#timestamp, TimeUnit.Hour, this.#currentLocalTime().offset * MS_PER_MINUTE),
       ),
     );
   }
@@ -561,8 +565,8 @@ export class CronDate {
    */
   subtractMinute(): void {
     this.#moveTo(
-      this.#lastSecondBefore(
-        this.#startOfLocal(this.#timestamp, MS_PER_MINUTE, this.#currentLocalTime().offset * MS_PER_MINUTE),
+      this.#endOfPrevious(
+        this.#startOf(this.#timestamp, TimeUnit.Minute, this.#currentLocalTime().offset * MS_PER_MINUTE),
       ),
     );
   }
