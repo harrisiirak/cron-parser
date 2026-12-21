@@ -39,14 +39,23 @@ const SQL_YMD_RE = new RegExp(`^${SQL_YMD}(?: ${SQL_TIME_ONLY})?$`);
 const SQL_TIME_ONLY_RE = new RegExp(`^${SQL_TIME_ONLY}$`);
 const RFC_2822_RE =
   /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s)?(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s(\d{2,4})\s(\d\d):(\d\d)(?::(\d\d))?\s(?:(UT|GMT|[ECMP][SD]T)|([Zz])|(?:([+-]\d\d)(\d\d)))$/;
-const FIXED_RE =
-  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/i;
+const FIXED_RE = /^([^,]+), (\d{1,2}) (.+) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/;
 const HTTP_RFC_1123_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d\d):(\d\d):(\d\d) GMT$/;
 const HTTP_RFC_850_RE =
   /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d\d) (\d\d):(\d\d):(\d\d) GMT$/;
 const HTTP_ASCII_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d\d) (\d\d):(\d\d):(\d\d) (\d{4})$/;
+
+interface LocaleNames {
+  days: string[];
+  months: string[];
+}
+
+const ENGLISH_NAMES: LocaleNames = {
+  days: SHORT_DAYS,
+  months: SHORT_MONTHS,
+};
 
 interface TimeOfDay {
   hour: number;
@@ -55,8 +64,16 @@ interface TimeOfDay {
   millisecond: number;
 }
 
+interface CalendarDateParts {
+  kind: 'calendar';
+  year?: number;
+  month?: number;
+  day?: number;
+  weekday?: number;
+}
+
 type DateParts =
-  | { kind: 'calendar'; year?: number; month?: number; day?: number; weekday?: number }
+  | CalendarDateParts
   | { kind: 'ordinal'; year: number; ordinal: number }
   | { kind: 'week'; weekYear: number; weekNumber: number; weekday: number };
 
@@ -76,6 +93,8 @@ export interface ParsedDate {
  * Parses date strings across ISO 8601, RFC 2822, SQL, fixed (`EEE, d MMM yyyy HH:mm:ss`), and HTTP formats.
  */
 export class DateParser {
+  static readonly #localeNames = new Map<string, LocaleNames>();
+
   static readonly #readers: readonly ((text: string) => ParsedParts | null)[] = [
     DateParser.#readIso,
     DateParser.#readRfc2822,
@@ -206,7 +225,8 @@ export class DateParser {
   }
 
   /**
-   * Reads the fixed date format (`EEE, d MMM yyyy HH:mm:ss`) without a zone suffix.
+   * Reads the fixed date format (`EEE, d MMM yyyy HH:mm:ss`) without a zone suffix,
+   * accepting English names and falling back to the host locale's short weekday and month names.
    *
    * @param {string} text - Candidate fixed-format date string.
    * @returns {ParsedParts | null} Extracted parts, or `null` if unmatched.
@@ -218,7 +238,40 @@ export class DateParser {
       return null;
     }
     const [, weekday, day, month, year, hour, minute, second] = match;
-    return DateParser.#calendarParts({ weekday, day, month, year, hour, minute, second }, null);
+    const tokens = { weekday, day, month, year, hour, minute, second };
+    const english = DateParser.#calendarParts(tokens, null);
+    if (english.date.weekday && english.date.month) {
+      return english;
+    }
+    const localized = DateParser.#calendarParts(tokens, null, DateParser.#getLocaleNames());
+    return localized.date.weekday && localized.date.month ? localized : null;
+  }
+
+  /**
+   * Returns cached lowercased short weekday (Mon–Sun) and month (Jan–Dec) names for the host locale.
+   *
+   * @returns {LocaleNames} Host locale weekday and month lookup tables.
+   * @private
+   */
+  static #getLocaleNames(): LocaleNames {
+    const locale = new Intl.DateTimeFormat().resolvedOptions().locale;
+    let names = DateParser.#localeNames.get(locale);
+    if (!names) {
+      const weekdayFormatter = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+      const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
+      const days: string[] = [];
+      for (let day = 1; day <= 7; day++) {
+        // 2024-01-01..07 is Monday..Sunday
+        days.push(weekdayFormatter.format(Date.UTC(2024, 0, day)).toLowerCase());
+      }
+      const months: string[] = [];
+      for (let month = 0; month < 12; month++) {
+        months.push(monthFormatter.format(Date.UTC(2024, month, 1)).toLowerCase());
+      }
+      names = { days, months };
+      DateParser.#localeNames.set(locale, names);
+    }
+    return names;
   }
 
   /**
@@ -232,7 +285,10 @@ export class DateParser {
     const dated = HTTP_RFC_1123_RE.exec(text) ?? HTTP_RFC_850_RE.exec(text);
     if (dated) {
       const [, weekday, day, month, year, hour, minute, second] = dated;
-      return DateParser.#calendarParts({ weekday, day, month, year, hour, minute, second }, TimeZone.fixed(0));
+      return DateParser.#calendarParts(
+        { weekday: weekday.slice(0, 3), day, month, year, hour, minute, second },
+        TimeZone.fixed(0),
+      );
     }
     const ascii = HTTP_ASCII_RE.exec(text);
     if (!ascii) {
@@ -247,7 +303,8 @@ export class DateParser {
    *
    * @param {object} tokens - Raw capture groups for calendar date and time tokens.
    * @param {TimeZone | null} zone - Parsed zone, or `null` to fall back to the display zone.
-   * @returns {ParsedParts} Converted numeric date and time fields paired with `zone`.
+   * @param {LocaleNames} [names] - Lowercased weekday and month name tables to match against.
+   * @returns {{ date: CalendarDateParts; time: TimeOfDay; zone: TimeZone | null }} Converted calendar parts.
    * @private
    */
   static #calendarParts(
@@ -261,16 +318,17 @@ export class DateParser {
       second?: string;
     },
     zone: TimeZone | null,
-  ): ParsedParts {
+    names: LocaleNames = ENGLISH_NAMES,
+  ): { date: CalendarDateParts; time: TimeOfDay; zone: TimeZone | null } {
     const rawYear = parseInt(tokens.year, 10);
     const year = tokens.year.length === 2 ? (rawYear > 60 ? 1900 + rawYear : 2000 + rawYear) : rawYear;
     return {
       date: {
         kind: 'calendar',
         year,
-        month: SHORT_MONTHS.indexOf(tokens.month.toLowerCase()) + 1,
+        month: names.months.indexOf(tokens.month.toLowerCase()) + 1,
         day: parseOptionalInt(tokens.day),
-        weekday: tokens.weekday ? SHORT_DAYS.indexOf(tokens.weekday.slice(0, 3).toLowerCase()) + 1 : undefined,
+        weekday: tokens.weekday ? names.days.indexOf(tokens.weekday.toLowerCase()) + 1 : undefined,
       },
       time: parseTimeOfDay(tokens.hour, tokens.minute, tokens.second),
       zone,
@@ -370,7 +428,7 @@ export class DateParser {
    * @returns {number | null} Local midnight in milliseconds, or `null` if month or day is out of range.
    * @private
    */
-  static #calendarStart(date: Extract<DateParts, { kind: 'calendar' }>, localNowMs: number): number | null {
+  static #calendarStart(date: CalendarDateParts, localNowMs: number): number | null {
     const now = new Date(localNowMs);
     const hasYear = date.year !== undefined;
     const year = date.year ?? now.getUTCFullYear();

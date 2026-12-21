@@ -9,7 +9,10 @@ const utc = TimeZone.from('UTC')!;
 const tallinn = TimeZone.from('Europe/Tallinn')!;
 const newYork = TimeZone.from('America/New_York')!;
 
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 test('a zone named in an ISO string wins over its offset', () => {
   expect(parseDate('2024-01-01T12:00+05:00[Europe/Tallinn]', utc)).toBe(Date.UTC(2024, 0, 1, 10));
@@ -33,6 +36,19 @@ test('a system alias inside an ISO string is rejected', () => {
 
 test('the fixed format ignores letter case', () => {
   expect(parseDate('sun, 10 mar 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+});
+
+test('the fixed format accepts localized weekday and month names for the host locale', () => {
+  const original = Intl.DateTimeFormat.prototype.resolvedOptions;
+  jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+    return { ...original.call(this), locale: 'de-DE' };
+  });
+
+  expect(parseDate('So, 10 Mär 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+  expect(parseDate('Do, 10 Okt 2024 12:00:00', utc)).toBe(Date.UTC(2024, 9, 10, 12));
+  expect(parseDate('Sun, 10 Mar 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+  expect(parseDate('Mo, 10 Mär 2024 12:00:00', utc)).toBeNull();
+  expect(parseDate('Foo, 10 Bar 2024 12:00:00', utc)).toBeNull();
 });
 
 test('a two-digit year up to 60 is in the 2000s', () => {
