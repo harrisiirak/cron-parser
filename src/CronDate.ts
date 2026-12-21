@@ -1,5 +1,5 @@
 import { TimeZone } from './TimeZone';
-import { parseZonedDate } from './utils/parseDate';
+import { DateParser } from './DateParser';
 
 export enum TimeUnit {
   Second = 'Second',
@@ -115,7 +115,7 @@ export class CronDate {
     if (typeof timestamp === 'number') {
       return { instant: timestamp, zone: requested, stored: null };
     }
-    const parsed = parseZonedDate(timestamp, requested);
+    const parsed = DateParser.parse(timestamp, requested);
     if (parsed === null) {
       return { instant: NaN, zone: requested, stored: null };
     }

@@ -1,9 +1,9 @@
-import { parseZonedDate } from '../src/utils/parseDate';
+import { DateParser } from '../src/DateParser';
 import { TimeZone } from '../src/TimeZone';
 
 /** The instant a date string stands for, as the production parser resolves it, or null. */
 const parseDate = (text: string, displayZone: TimeZone): number | null =>
-  parseZonedDate(text, displayZone)?.instant ?? null;
+  DateParser.parse(text, displayZone)?.instant ?? null;
 
 const utc = TimeZone.from('UTC')!;
 const tallinn = TimeZone.from('Europe/Tallinn')!;
