@@ -109,7 +109,7 @@ interface TimeOfDay {
   minute: number;
   /** Second of minute (valid range 0 to 59). */
   second: number;
-  /** Millisecond of second (valid range 0 to 999). */
+  /** Millisecond of second (valid range 0 to 999; may be 1000 before validation when long fractional digits round up). */
   millisecond: number;
 }
 
@@ -461,11 +461,13 @@ export class DateParser {
 
   /**
    * Computes local midnight in milliseconds for a calendar date. Missing year, month, or day fields default to
-   * today's local date when no year is given, or to month 1 / day 1 when a year is given.
+   * today's local date when no year is given, or to month 1 / day 1 when a year is given. A date whose month and
+   * day are valid but whose year exceeds the `Date` range (for example `+275761-01-01`) returns `NaN` from
+   * `toLocalTimestamp`, which `#toParsedDate` treats as a rejected string (`null`).
    *
    * @param {Extract<DateParts, { kind: 'calendar' }>} date - Calendar date fields.
    * @param {number} localNowMs - Current UTC timestamp shifted by the zone offset so its UTC fields match the zone's current local date.
-   * @returns {number | null} Local midnight in milliseconds, or `null` if month or day is out of range.
+   * @returns {number | null} Local midnight in milliseconds, `NaN` when the year is outside the `Date` range, or `null` if month or day is out of range.
    * @private
    */
   static #calendarStart(date: Extract<DateParts, { kind: 'calendar' }>, localNowMs: number): number | null {
@@ -544,14 +546,16 @@ function signedOffset(hourText: string, minuteText: string | undefined): number 
 }
 
 /**
- * Converts optional string time tokens into a `TimeOfDay`, defaulting omitted fields to 0 and truncating
- * fractional seconds to whole milliseconds.
+ * Converts optional string time tokens into an unvalidated `TimeOfDay`, defaulting omitted fields to 0 and
+ * computing milliseconds as `Math.floor(parseFloat('0.' + fraction) * 1000)`. When a long run of trailing nines
+ * (for example `9999999999999999999`) rounds up to `1` in floating-point parsing before the floor, `millisecond`
+ * is `1000`, which `isValidTimeOfDay` then rejects so `DateParser.parse` returns `null`.
  *
  * @param {string} [hour] - Hour token.
  * @param {string} [minute] - Minute token.
  * @param {string} [second] - Second token.
  * @param {string} [fraction] - Fractional-second digit string without leading decimal point.
- * @returns {TimeOfDay} Numeric time-of-day fields.
+ * @returns {TimeOfDay} Unvalidated numeric time-of-day fields (millisecond may be `1000`).
  */
 function parseTimeOfDay(hour?: string, minute?: string, second?: string, fraction?: string): TimeOfDay {
   return {
@@ -683,10 +687,11 @@ function isLeapYear(year: number): boolean {
 }
 
 /**
- * Computes the ISO weekday (Monday 1 to Sunday 7) for a local timestamp encoded as UTC milliseconds.
+ * Computes the ISO weekday (Monday 1 to Sunday 7) for a local timestamp encoded as UTC milliseconds, or `NaN`
+ * when `localMs` is outside the `Date` range.
  *
  * @param {number} localMs - Local timestamp in milliseconds since 1970-01-01T00:00:00Z.
- * @returns {number} ISO weekday number (1 to 7).
+ * @returns {number} ISO weekday number (1 to 7), or `NaN` when `localMs` is outside the `Date` range.
  */
 function isoWeekdayAt(localMs: number): number {
   return ((new Date(localMs).getUTCDay() + 6) % 7) + 1;

@@ -66,7 +66,8 @@ export abstract class TimeZone {
   static readonly #ianaZones = new Map<string, IanaZone | null>();
 
   /**
-   * Returns the host system time zone, which reads `Date.prototype.getTimezoneOffset()` live on every call.
+   * Returns the host system time zone, which negates `Date.prototype.getTimezoneOffset()` (minutes west of UTC)
+   * live on every call to produce whole minutes east of UTC.
    *
    * @returns {TimeZone} The shared system time zone.
    */
@@ -136,11 +137,13 @@ export abstract class TimeZone {
   /**
    * Returns this time zone's offset at `timestampMs` in minutes east of UTC (positive east of Greenwich,
    * negative west). IANA zones (`kind === 'iana'`) return historical offsets with seconds as fractional minutes
-   * (for example `-44.5` for `Africa/Monrovia` on 1971-06-01). The system zone (`kind === 'system'`) reads
-   * `Date.prototype.getTimezoneOffset()`, which always returns whole minutes (for example `-44` under
-   * `TZ=Africa/Monrovia` on 1971-06-01). Fixed zones (`kind === 'fixed'`) return the exact `minutes` value they
-   * were constructed with (whole minutes for `UTC±H[H][:MM]` specifiers). The input is truncated toward zero to
-   * whole milliseconds; non-finite inputs and timestamps outside `[-8.64e15, 8.64e15]` return `NaN`.
+   * (for example `-44.5` for `Africa/Monrovia` on 1971-06-01). The system zone (`kind === 'system'`) negates
+   * `Date.prototype.getTimezoneOffset()`, which reports whole minutes west of UTC, so the system zone always
+   * returns whole minutes east of UTC (for example, under `TZ=Africa/Monrovia` on 1971-06-01 the native method
+   * returns `+44` and the system zone returns `-44`). Fixed zones (`kind === 'fixed'`) return the exact
+   * `minutes` value they were constructed with (whole minutes for `UTC±H[H][:MM]` specifiers). The input is
+   * truncated toward zero to whole milliseconds; non-finite inputs and timestamps outside `[-8.64e15, 8.64e15]`
+   * return `NaN`.
    *
    * @param {number} timestampMs - UTC timestamp in milliseconds since 1970-01-01T00:00:00Z.
    * @returns {number} Offset in minutes east of UTC, or `NaN` when `timestampMs` is outside the `Date` range.
@@ -233,17 +236,18 @@ export abstract class TimeZone {
 }
 
 /**
- * Host environment time zone backed by live `Date.prototype.getTimezoneOffset()` calls.
+ * Host environment time zone backed by live negated `Date.prototype.getTimezoneOffset()` calls.
  */
 class SystemZone extends TimeZone {
   /** Time zone kind for the host system zone. */
   readonly kind = 'system' as const;
 
   /**
-   * Reads the host environment's UTC offset live at `timestampMs`.
+   * Reads `Date.prototype.getTimezoneOffset()` live at `timestampMs` (whole minutes west of UTC) and negates
+   * it to return whole minutes east of UTC.
    *
    * @param {number} timestampMs - Whole UTC milliseconds within `[-8.64e15, 8.64e15]`.
-   * @returns {number} Offset in minutes east of UTC.
+   * @returns {number} Whole-minute offset east of UTC (may be `-0`).
    * @protected
    */
   protected offsetAt(timestampMs: number): number {

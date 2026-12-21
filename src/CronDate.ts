@@ -427,9 +427,11 @@ export class CronDate {
   }
 
   /**
-   * Start of the calendar day of `from`: local midnight resolved in one step using its stored offset.
+   * Requests local midnight (`00:00:00.000`) of `from`'s calendar day, resolved in one step using `from.offset`
+   * as the initial offset estimate. When midnight is skipped by a forward offset change, the resulting local
+   * time is later (for example `01:00:00.000`).
    *
-   * @param {CachedLocalTime} from - Stored local time whose day is wanted.
+   * @param {CachedLocalTime} from - Stored local time whose calendar day is wanted.
    * @returns {number}
    * @private
    */
@@ -439,12 +441,14 @@ export class CronDate {
 
   /**
    * Advances one calendar day from `from` keeping the time of day (resolved with `from.offset`), refreshes the
-   * offset and local fields from `#zone` at that timestamp, moves to the start of that day (`00:00:00.000`),
-   * refreshes the offset and local fields from `#zone` again (dropping any sub-millisecond fraction), re-resolves
-   * those fields with the refreshed offset, and subtracts 1 millisecond. When the next day's midnight is repeated
-   * by a backward offset change, stepping from a time of day that uses the later offset selects the second
-   * midnight, so subtracting 1 millisecond lands 1 millisecond before that later midnight (for example
-   * `2025-11-02T00:59:59.999-04:00` from `2025-11-01T12:00:00` in `America/Havana`).
+   * offset and local fields from `#zone` at that timestamp, requests midnight of that next day via `#startOfDay`
+   * (whose resulting local time can be later when midnight does not exist, for example
+   * `2025-03-09T01:00:00.000-04:00` from `2025-03-08T12:00:00` in `America/Havana`), refreshes the offset and
+   * local fields from `#zone` again (dropping any sub-millisecond fraction), re-resolves those fields with the
+   * refreshed offset, and subtracts 1 millisecond. When the next day's midnight is repeated by a backward offset
+   * change, stepping from a time of day that uses the later offset selects the second midnight, so subtracting
+   * 1 millisecond lands 1 millisecond before that later midnight (for example `2025-11-02T00:59:59.999-04:00`
+   * from `2025-11-01T12:00:00` in `America/Havana`).
    *
    * @param {CachedLocalTime} from - Stored local time to step from.
    * @returns {number}
