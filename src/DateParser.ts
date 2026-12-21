@@ -28,16 +28,16 @@ const OBSOLETE_OFFSETS: Partial<Record<string, number>> = {
   PST: -480,
 };
 
-/** Pattern source for an IANA time zone name with up to three slash-separated segments. */
+/** Pattern source for a time zone identifier with up to three slash-separated segments (first segment has no digits; passed to `TimeZone.iana`). */
 const IANA_NAME = /[A-Za-z_+-]{1,256}(?::?\/[A-Za-z0-9_+-]{1,256}(?:\/[A-Za-z0-9_+-]{1,256})?)?/.source;
 
-/** Pattern source for a UTC offset (`Z`, `±HH`, `±HHMM`, or `±HH:MM`) producing three capture groups. */
+/** Pattern source for a UTC offset (`Z`, `z`, `±HH`, `±HHMM`, or `±HH:MM`) producing three capture groups. */
 const OFFSET = /(?:([Zz])|([+-]\d\d)(?::?(\d\d))?)/.source;
 
 /** Pattern source for a time of day (`HH`, optional `MM`, `SS`, and fractional digits) producing four capture groups. */
 const TIME_OF_DAY = /(\d\d)(?::?(\d\d)(?::?(\d\d)(?:[.,](\d{1,30}))?)?)?/.source;
 
-/** Pattern source for an optional ISO offset and/or bracketed IANA zone name producing four capture groups. */
+/** Pattern source for an optional ISO offset and/or bracketed zone identifier producing four capture groups. */
 const ISO_ZONE = `(?:${OFFSET}?(?:\\[(${IANA_NAME})\\])?)?`;
 
 /** Pattern source for an ISO time of day followed by an optional ISO zone. */
@@ -58,7 +58,7 @@ const ISO_ORDINAL = /(\d{4})-?(\d{3})/.source;
 /** Pattern source for an SQL calendar date (`YYYY-MM-DD`). */
 const SQL_YMD = /(\d{4})-(\d\d)-(\d\d)/.source;
 
-/** Pattern source for an SQL time of day followed by an optional offset or trailing IANA zone name. */
+/** Pattern source for an SQL time of day followed by an optional offset or trailing zone identifier. */
 const SQL_TIME_ONLY = `${TIME_OF_DAY} ?(?:${OFFSET}|(${IANA_NAME}))?`;
 
 /** Anchored ISO 8601 calendar date and optional time pattern. */
@@ -95,7 +95,7 @@ const HTTP_RFC_1123_RE =
 const HTTP_RFC_850_RE =
   /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d\d) (\d\d):(\d\d):(\d\d) GMT$/;
 
-/** Anchored HTTP asctime date-time pattern in GMT. */
+/** Anchored HTTP asctime date-time pattern (no zone suffix; interpreted in fixed UTC), for example `Tue Mar  5 12:00:00 2024`. */
 const HTTP_ASCII_RE =
   /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d\d) (\d\d):(\d\d):(\d\d) (\d{4})$/;
 
@@ -191,7 +191,7 @@ export class DateParser {
    * that defaults to today in the interpretation zone.
    *
    * @param {string} text - Candidate ISO 8601 string.
-   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an invalid IANA zone.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an unrecognized zone.
    * @private
    */
   static #readIso(text: string): ParsedParts | null {
@@ -232,10 +232,10 @@ export class DateParser {
   }
 
   /**
-   * Reads an SQL date-time or time-only string with an optional offset or trailing IANA time zone name.
+   * Reads an SQL date-time or time-only string with an optional offset or trailing time zone identifier.
    *
    * @param {string} text - Candidate SQL string.
-   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an invalid IANA zone.
+   * @returns {ParsedParts | null} Extracted parts, or `null` if `text` does not match or names an unrecognized zone.
    * @private
    */
   static #readSql(text: string): ParsedParts | null {
@@ -258,7 +258,7 @@ export class DateParser {
 
   /**
    * Reads an RFC 2822 date-time string after removing comments and collapsing whitespace. Always returns a
-   * fixed-offset zone; `UT` is not accepted.
+   * fixed-offset zone (keeping `-0` for `-0000`); `UT` is not accepted.
    *
    * @param {string} text - Candidate RFC 2822 string.
    * @returns {ParsedParts | null} Extracted parts with a fixed zone, or `null` if `text` does not match or uses `UT`.
@@ -363,7 +363,7 @@ export class DateParser {
    * @param {DateParts} date - Date fields already extracted from the match.
    * @param {RegExpExecArray} match - Regex execution result containing time and zone capture groups.
    * @param {number} timeIndex - Capture group index of the hour token.
-   * @returns {ParsedParts | null} Complete parts, or `null` if a named IANA time zone is unrecognized.
+   * @returns {ParsedParts | null} Complete parts, or `null` if a written zone identifier is unrecognized.
    * @private
    */
   static #withTimeAndZone(date: DateParts, match: RegExpExecArray, timeIndex: number): ParsedParts | null {
@@ -381,12 +381,12 @@ export class DateParser {
   /**
    * Extracts a time zone written in an ISO or SQL match starting at capture group `zoneIndex`: `zoneIndex` is
    * the `Z`/`z` marker, `zoneIndex + 1` is the signed offset hour, `zoneIndex + 2` is the optional offset
-   * minute, and `zoneIndex + 3` is the IANA zone name. A named zone takes precedence over an offset; a signed
-   * zero offset reads as `+0`.
+   * minute, and `zoneIndex + 3` is the zone identifier resolved through `TimeZone.iana`. A named zone takes
+   * precedence over an offset; a signed zero offset reads as `+0`.
    *
    * @param {RegExpExecArray} match - Regex execution result containing zone capture groups.
    * @param {number} zoneIndex - Capture group index of the `Z` marker.
-   * @returns {TimeZone | null | undefined} The parsed zone, `null` if none was written, or `undefined` if a written IANA name is invalid.
+   * @returns {TimeZone | null | undefined} The parsed zone, `null` if none was written, or `undefined` if a written zone identifier is unrecognized.
    * @private
    */
   static #writtenZone(match: RegExpExecArray, zoneIndex: number): TimeZone | null | undefined {
@@ -461,13 +461,14 @@ export class DateParser {
 
   /**
    * Computes local midnight in milliseconds for a calendar date. Missing year, month, or day fields default to
-   * today's local date when no year is given, or to month 1 / day 1 when a year is given. A date whose month and
-   * day are valid but whose year exceeds the `Date` range (for example `+275761-01-01`) returns `NaN` from
-   * `toLocalTimestamp`, which `#toParsedDate` treats as a rejected string (`null`).
+   * today's local date when no year is given, or to month 1 / day 1 when a year is given. When the computed
+   * local midnight falls outside the supported `Date` range `[-8.64e15, 8.64e15]` (for example `+275760-09-14`
+   * or `-271821-04-19`) or is not finite, `toLocalTimestamp` returns `NaN`, which `#toParsedDate` treats as a
+   * rejected string (`null`).
    *
    * @param {Extract<DateParts, { kind: 'calendar' }>} date - Calendar date fields.
    * @param {number} localNowMs - Current UTC timestamp shifted by the zone offset so its UTC fields match the zone's current local date.
-   * @returns {number | null} Local midnight in milliseconds, `NaN` when the year is outside the `Date` range, or `null` if month or day is out of range.
+   * @returns {number | null} Local midnight in milliseconds, `NaN` when the computed local midnight is outside the `Date` range or not finite, or `null` if month or day is out of range.
    * @private
    */
   static #calendarStart(date: Extract<DateParts, { kind: 'calendar' }>, localNowMs: number): number | null {
@@ -613,9 +614,9 @@ function weekdayNumber(name: string): number {
 
 /**
  * Returns the number of ISO weeks in `year`: 53 when 1 January is a Thursday, or a Wednesday in a leap year,
- * otherwise 52.
+ * otherwise 52 (also returns 52 if `year` is outside the `Date` range).
  *
- * @param {number} year - Full calendar year.
+ * @param {number} year - Calendar year within the `Date` range.
  * @returns {number} Either 52 or 53.
  */
 function weeksInYear(year: number): number {
@@ -624,8 +625,10 @@ function weeksInYear(year: number): number {
 }
 
 /**
- * Converts local date and time fields to milliseconds encoded as UTC, undoing `Date.UTC`'s 1900 mapping for
- * years 0 through 99.
+ * Converts local date and time fields to milliseconds encoded as UTC. For years 0 through 99, applies
+ * `new Date(ms).setUTCFullYear(year, month0, day)` to the `Date.UTC` result to undo `Date.UTC`'s 1900 mapping
+ * (so `day` carries across months and years, while a time rollover such as `hour = 24` does not advance the
+ * date).
  *
  * @param {number} year - Full year (may be negative or in 0 to 99).
  * @param {number} month0 - Zero-based month (0 to 11).

@@ -1,6 +1,7 @@
 /**
  * Category of a time zone's offset source: host environment (`system`), constant offset (`fixed`), or
- * IANA time zone database (`iana`).
+ * runtime `Intl.DateTimeFormat` (`iana`, covering IANA time zone names and any other identifiers such as
+ * offset strings like `'+05:30'` that the host runtime's `Intl` accepts).
  */
 export type ZoneKind = 'system' | 'fixed' | 'iana';
 
@@ -29,16 +30,16 @@ const MS_PER_DAY = 86_400_000;
 /** Length of one 3-day cached offset block in milliseconds. */
 export const OFFSET_BLOCK_MS = 259_200_000;
 
-/** Maximum number of 3-day offset blocks kept per IANA time zone before clearing and recomputing on demand. */
+/** Maximum number of 3-day offset blocks kept per `Intl`-backed time zone before clearing and recomputing on demand. */
 const MAX_CACHED_BLOCKS = 4096;
 
 /** Lowercased aliases that select the host system time zone. */
 const SYSTEM_NAMES = new Set(['local', 'system', 'default']);
 
-/** Lowercased fixed-offset specifier pattern such as `utc+3` or `utc-5:30`. */
+/** Lowercased fixed-offset specifier pattern (`utc±H[H][:MM]`), such as `utc+3` or `utc-5:30`. */
 const FIXED_SPECIFIER = /^utc([+-])(\d{1,2})(?::(\d{2}))?$/;
 
-/** Lowercased prefix marking UTC offset specifiers excluded from IANA time zone lookup. */
+/** Lowercased prefix marking UTC offset specifiers excluded from `TimeZone.iana` lookup. */
 const UTC_SPECIFIER_PREFIX = /^utc[+-]/;
 
 /**
@@ -60,8 +61,9 @@ interface OffsetBlock {
  */
 export abstract class TimeZone {
   /**
-   * Cache of IANA time zones keyed by the exact name string passed to `TimeZone.iana` (case-sensitive).
-   * Unrecognized names are cached as `null` so repeated lookups do not call `Intl.DateTimeFormat` again.
+   * Cache of `Intl`-backed time zones keyed by the exact string passed to `TimeZone.iana` (case-sensitive).
+   * Rejected or unrecognized strings are cached as `null` so repeated lookups do not call `Intl.DateTimeFormat`
+   * again.
    */
   static readonly #ianaZones = new Map<string, IanaZone | null>();
 
@@ -87,12 +89,15 @@ export abstract class TimeZone {
   }
 
   /**
-   * Looks up a time zone strictly through `Intl.DateTimeFormat`, rejecting system aliases (`local`, `system`,
-   * `default`) and `UTC±` offset specifiers. Names such as `'utc'` and `'gmt'` return an `'iana'` zone here
-   * rather than a `'fixed'` zone. Results are cached by exact input string, including `null` for invalid names.
+   * Looks up a time zone strictly through the runtime's `Intl.DateTimeFormat`, rejecting system aliases
+   * (`local`, `system`, `default`) and `UTC±` offset specifiers. Besides IANA names, this accepts any other
+   * identifier the runtime's `Intl` recognizes (for example offset identifiers such as `'+05:30'` on runtimes
+   * that support them; availability depends on the runtime). Names such as `'utc'` and `'gmt'` return an
+   * `'iana'` zone here rather than a `'fixed'` zone. Results are cached by exact input string, including `null`
+   * for rejected or unrecognized strings.
    *
-   * @param {string} name - Exact IANA time zone name to look up.
-   * @returns {TimeZone | null} The cached IANA time zone, or `null` if rejected or unrecognized by Intl.
+   * @param {string} name - Exact time zone identifier to pass to `Intl.DateTimeFormat`.
+   * @returns {TimeZone | null} The cached `'iana'` time zone, or `null` if rejected or unrecognized by `Intl`.
    */
   static iana(name: string): TimeZone | null {
     let zone = TimeZone.#ianaZones.get(name);
@@ -105,13 +110,14 @@ export abstract class TimeZone {
   }
 
   /**
-   * Resolves a time zone name: `undefined`, `null`, or a system alias (`local`, `system`, `default` in any
-   * letter case) returns the system zone; `'utc'` or `'gmt'` (any case) returns the fixed zero-offset zone;
-   * `UTC±H[H][:MM]` returns a fixed zone (keeping `-0` for `UTC-0`); any other non-empty string falls through
-   * to `TimeZone.iana`.
+   * Resolves a time zone identifier: `undefined`, `null`, or a system alias (`local`, `system`, `default` in
+   * any letter case) returns the system zone; `'utc'` or `'gmt'` (any case) returns the fixed zero-offset zone;
+   * `UTC±H[H][:MM]` returns a fixed zone (keeping `-0` for `UTC-0`, taking written hour and minute digits as
+   * given); any other string (including `''`) falls through to `TimeZone.iana`, which accepts whatever the
+   * runtime's `Intl.DateTimeFormat` recognizes.
    *
-   * @param {string | null} [name] - Time zone name, alias, fixed specifier, or omitted for the system zone.
-   * @returns {TimeZone | null} The resolved time zone, or `null` for an empty or unrecognized name.
+   * @param {string | null} [name] - Time zone identifier, alias, fixed specifier, or omitted for the system zone.
+   * @returns {TimeZone | null} The resolved time zone, or `null` for an empty or unrecognized string.
    */
   static from(name?: string | null): TimeZone | null {
     if (name === undefined || name === null) {
@@ -136,8 +142,9 @@ export abstract class TimeZone {
 
   /**
    * Returns this time zone's offset at `timestampMs` in minutes east of UTC (positive east of Greenwich,
-   * negative west). IANA zones (`kind === 'iana'`) return historical offsets with seconds as fractional minutes
-   * (for example `-44.5` for `Africa/Monrovia` on 1971-06-01). The system zone (`kind === 'system'`) negates
+   * negative west; may be `-0` for a fixed `-0` zone or the system zone at UTC). `Intl`-backed zones
+   * (`kind === 'iana'`) return historical offsets with seconds as fractional minutes (for example `-44.5` for
+   * `Africa/Monrovia` on 1971-06-01). The system zone (`kind === 'system'`) negates
    * `Date.prototype.getTimezoneOffset()`, which reports whole minutes west of UTC, so the system zone always
    * returns whole minutes east of UTC (for example, under `TZ=Africa/Monrovia` on 1971-06-01 the native method
    * returns `+44` and the system zone returns `-44`). Fixed zones (`kind === 'fixed'`) return the exact
@@ -146,7 +153,7 @@ export abstract class TimeZone {
    * return `NaN`.
    *
    * @param {number} timestampMs - UTC timestamp in milliseconds since 1970-01-01T00:00:00Z.
-   * @returns {number} Offset in minutes east of UTC, or `NaN` when `timestampMs` is outside the `Date` range.
+   * @returns {number} Offset in minutes east of UTC (may be fractional or `-0`), or `NaN` when `timestampMs` is outside the `Date` range.
    */
   offset(timestampMs: number): number {
     const wholeMs = toWholeTimestamp(timestampMs);
@@ -209,13 +216,15 @@ export abstract class TimeZone {
   /**
    * Converts a local date and time in this zone to a UTC timestamp and settled offset, starting from an
    * initial offset estimate in minutes and adjusting once with the offset found there. Each step scales
-   * minutes as `minutes * 60 * 1000` in two subtractions and keeps fractional milliseconds. Across an offset
-   * change, the returned `offset` is the value settled on during conversion, which can differ from
-   * `this.offset(timestamp)`.
+   * minutes as `minutes * 60 * 1000` in two subtractions and keeps fractional milliseconds. When the two read
+   * offsets differ, the fallback uses `Math.min(secondOffset, thirdOffset)` for `timestamp` and
+   * `Math.max(secondOffset, thirdOffset)` for `offset`, so across an offset change the returned `offset` can
+   * differ from `this.offset(timestamp)`. Returns `{ timestamp: NaN, offset: NaN }` when an intermediate lookup
+   * falls outside the supported `Date` range `[-8.64e15, 8.64e15]` or is not finite.
    *
    * @param {number} localMs - Local date and time encoded as UTC milliseconds since 1970-01-01T00:00:00Z.
    * @param {number} initialOffsetMinutes - Initial offset estimate in minutes east of UTC.
-   * @returns {ResolvedTime} The UTC timestamp (milliseconds) and settled offset (minutes east of UTC).
+   * @returns {ResolvedTime} The UTC timestamp (milliseconds) and settled offset (minutes east of UTC), or both `NaN` out of range.
    */
   resolveLocalTime(localMs: number, initialOffsetMinutes: number): ResolvedTime {
     let candidate = localMs - initialOffsetMinutes * 60 * 1000;
@@ -297,13 +306,13 @@ class FixedZone extends TimeZone {
 }
 
 /**
- * IANA time zone backed by `Intl.DateTimeFormat` and a bounded cache of 3-day offset blocks.
+ * Time zone backed by the runtime's `Intl.DateTimeFormat` and a bounded cache of 3-day offset blocks.
  */
 class IanaZone extends TimeZone {
-  /** Time zone kind for IANA zones. */
+  /** Time zone kind for `Intl`-backed zones. */
   readonly kind = 'iana' as const;
 
-  /** Local-time formatter configured with `en-US` and 24-hour (`h23`) clock for this IANA zone. */
+  /** Local-time formatter configured with `en-US` and 24-hour (`h23`) clock for this zone. */
   readonly #formatter: Intl.DateTimeFormat;
 
   /**
@@ -314,7 +323,7 @@ class IanaZone extends TimeZone {
   readonly #blocks = new Map<number, OffsetBlock>();
 
   /**
-   * Creates an IANA time zone wrapping a validated `Intl.DateTimeFormat`.
+   * Creates an `Intl`-backed time zone wrapping a validated `Intl.DateTimeFormat`.
    *
    * @param {Intl.DateTimeFormat} formatter - Formatter configured for the time zone.
    * @private
@@ -326,8 +335,10 @@ class IanaZone extends TimeZone {
 
   /**
    * Attempts to construct an `IanaZone` for `name` using `Intl.DateTimeFormat` with the `en-US` locale.
+   * Accepts IANA names and any other identifiers (such as offset strings like `'+05:30'`) supported by the
+   * host runtime's `Intl`.
    *
-   * @param {string} name - Candidate IANA time zone name.
+   * @param {string} name - Candidate time zone identifier for `Intl.DateTimeFormat`.
    * @returns {IanaZone | null} A new `IanaZone`, or `null` when `Intl.DateTimeFormat` rejects `name`.
    */
   static tryCreate(name: string): IanaZone | null {
@@ -441,9 +452,9 @@ function toWholeTimestamp(timestampMs: number): number {
 }
 
 /**
- * Limits a millisecond timestamp to the inclusive `Date` range `[-8.64e15, 8.64e15]`.
+ * Limits a finite millisecond timestamp to the inclusive `Date` range `[-8.64e15, 8.64e15]`.
  *
- * @param {number} timestampMs - Millisecond timestamp to limit.
+ * @param {number} timestampMs - Finite millisecond timestamp to limit.
  * @returns {number} Timestamp within `[-8.64e15, 8.64e15]`.
  */
 function limitTimestamp(timestampMs: number): number {
@@ -452,7 +463,8 @@ function limitTimestamp(timestampMs: number): number {
 
 /**
  * Parses a lowercased fixed-offset specifier such as `utc+3` or `utc-5:30` into minutes east of UTC.
- * A leading minus sign applies to both hours and minutes, so `utc-0` and `utc-00:00` return `-0`.
+ * A leading minus sign applies to both hours and minutes, so `utc-0` and `utc-00:00` return `-0`. Written
+ * hour digits (`0` to `99`) and optional minute digits (`00` to `99`) are taken as given without range limits.
  *
  * @param {string} lowered - Lowercased zone specifier string.
  * @returns {number | null} Offset in minutes east of UTC (may be `-0`), or `null` if `lowered` does not match.
