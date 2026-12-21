@@ -562,6 +562,29 @@ describe('CronDate', () => {
       expect(new CronDate(new CronDate(0, 'UTC'), 'Europe/Tallinn').toJSON()).toBe('1970-01-01T03:00:00.000+03:00');
     });
 
+    test('an empty zone with a number is rejected', () => {
+      expect(() => new CronDate(0, '')).toThrow('CronDate: unhandled timestamp: 0');
+    });
+
+    test('an empty zone on a copy keeps the source zone', () => {
+      expect(new CronDate(new CronDate(0, 'UTC'), '').toJSON()).toBe('1970-01-01T00:00:00.000Z');
+    });
+
+    test('a parsed time in the window of an offset change keeps the offset the parse settled on', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59.999', 'Africa/Bissau');
+      expect(d.getTime()).toBe(157769999999);
+      expect(d.toJSON()).toBe('1975-01-01T00:59:59.999+00:00');
+    });
+
+    test('subtracting a day from a parsed time in the window of an offset change reads the zone offset at the result', () => {
+      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      const d = new CronDate('1974-12-31T23:59:59', 'Africa/Bissau');
+      d.subtractDay();
+      expect(d.toJSON()).toBe('1974-12-31T23:59:59.000-01:00');
+      expect(d.getUTCOffset()).toBe(-60);
+    });
+
     test('a zero offset written in a string reads as positive zero, also through later arithmetic', () => {
       const d = new CronDate('1970-01-01T00:00:00-00:00', 'UTC-0');
       expect(d.getUTCOffset()).toBe(0);
@@ -591,6 +614,19 @@ describe('CronDate', () => {
 
     test('a number past the range of Date is rejected', () => {
       expect(() => new CronDate(8.64e15 + 1, 'UTC')).toThrow('CronDate: unhandled timestamp: 8640000000000001');
+    });
+
+    test('a number whose local time is past the range of Date is rejected', () => {
+      expect(() => new CronDate(8.64e15, 'Europe/Tallinn')).toThrow('CronDate: unhandled timestamp: 8640000000000000');
+      expect(() => new CronDate(-8.64e15, 'America/New_York')).toThrow(
+        'CronDate: unhandled timestamp: -8640000000000000',
+      );
+    });
+
+    test('a string whose local time is past the range of Date is rejected', () => {
+      expect(() => new CronDate('+275760-09-13T00:00:00Z', 'UTC+3')).toThrow(
+        'CronDate: unhandled timestamp: +275760-09-13T00:00:00Z',
+      );
     });
 
     test('a fractional timestamp is truncated to whole milliseconds', () => {
@@ -676,6 +712,19 @@ describe('CronDate', () => {
       expect(d.toJSON()).toBeNull();
     });
 
+    test('setting the hour to a numeric string reads it as a number', () => {
+      const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
+      d.setHours('5' as unknown as number);
+      expect(d.toJSON()).toBe('2024-01-11T05:34:56.000Z');
+    });
+
+    test('setting the year near the Unix epoch keeps the fractional instant of the offset correction', () => {
+      const d = new CronDate('1901-01-01T02:59:59.999', 'Africa/Addis_Ababa');
+      d.setFullYear(1970);
+      expect(d.getTime()).toBe(-0.9999999990686774);
+      expect(d.toISOString()).toBe('1970-01-01T00:00:00.000Z');
+    });
+
     test('setting the weekday a date already has changes nothing', () => {
       const d = new CronDate('2024-01-11T12:34:56Z', 'UTC');
       d.setDay(4);
@@ -728,6 +777,10 @@ describe('CronDate', () => {
 
     test('toJSON prints a negative year with a minus sign and six digits', () => {
       expect(new CronDate(Date.UTC(-1, 0, 1), 'UTC').toJSON()).toBe('-000001-01-01T00:00:00.000Z');
+    });
+
+    test('a fixed zone has no transition day at the start of the Date range', () => {
+      expect(new CronDate(-8.64e15, 'UTC').isDstTransitionDay()).toBe(false);
     });
 
     test('a step past the range of Date leaves an invalid date', () => {

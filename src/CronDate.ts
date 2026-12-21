@@ -91,7 +91,7 @@ export class CronDate {
     } else if (timestamp instanceof CronDate) {
       zone = CronDate.#zoneFor(tz, timestamp.#zone);
       timestampMs = timestamp.#timestamp;
-      // A copy into the source's own zone keeps the offset its source holds, as the baseline's copy did.
+      // A copy into the source's own zone keeps the offset the source holds.
       stored = zone === timestamp.#zone ? timestamp.#currentLocalTime() : null;
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
@@ -105,12 +105,32 @@ export class CronDate {
     }
 
     // NaN fails the range test too
-    if (zone === null || !(Math.abs(timestampMs) <= MAX_TIMESTAMP_MS)) {
+    if (
+      zone === null ||
+      !(Math.abs(timestampMs) <= MAX_TIMESTAMP_MS) ||
+      CronDate.#localTimeOutOfRange(timestampMs, zone)
+    ) {
       throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
     this.#zone = zone;
     this.#timestamp = timestampMs;
     this.#cache = stored;
+  }
+
+  /**
+   * Whether the local time of an instant in range falls outside the Date range, so no local fields exist for it.
+   * Only instants within a couple of days of either end of the range can.
+   *
+   * @param {number} timestampMs - UTC timestamp in milliseconds, already inside the Date range.
+   * @param {TimeZone} zone - The zone the local time is read in.
+   * @returns {boolean}
+   * @private
+   */
+  static #localTimeOutOfRange(timestampMs: number, zone: TimeZone): boolean {
+    if (Math.abs(timestampMs) <= MAX_TIMESTAMP_MS - 2 * MS_PER_DAY) {
+      return false;
+    }
+    return !(Math.abs(timestampMs + zone.offset(timestampMs) * MS_PER_MINUTE) <= MAX_TIMESTAMP_MS);
   }
 
   /**
@@ -150,7 +170,7 @@ export class CronDate {
   /**
    * The zone a missing timestamp or a copy is shown in. An empty tz keeps the base zone. A tz naming the
    * host's own zone keeps a system base zone, so a UTC host prints +00:00, not Z. Any other tz equal to the
-   * base zone also keeps the base object, as the baseline's setZone kept its DateTime, so a negative zero stays.
+   * base zone also keeps the base zone, so a negative zero offset stays negative.
    *
    * @param {string | undefined} tz - The tz given to the constructor.
    * @param {TimeZone} base - The source's zone, or the system zone for a missing timestamp.
@@ -332,8 +352,8 @@ export class CronDate {
     const local = ms + offsetMs;
     let start: number;
     if (unit === TimeUnit.Month) {
-      const { year, month } = this.#localTimeAt(ms).fields;
-      start = CronDate.#toLocalTimestamp(year, month - 1, 1, 0, 0, 0, 0);
+      const shifted = new Date(local);
+      start = CronDate.#toLocalTimestamp(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1, 0, 0, 0, 0);
     } else {
       start = Math.floor(local / MS_PER_UNIT[unit]) * MS_PER_UNIT[unit];
     }
@@ -721,7 +741,9 @@ export class CronDate {
    */
   isDstTransitionDay(): boolean {
     const start = this.#startOfDay(this.#currentLocalTime());
-    return this.#zone.offset(start - MS_PER_SECOND) !== this.#zone.offset(this.#endOfDay(this.#currentLocalTime()));
+    // A fixed zone has one offset at every instant, even where the second before the day is outside the Date range
+    const before = this.#zone.offset(this.#zone.kind === 'fixed' ? this.#timestamp : start - MS_PER_SECOND);
+    return before !== this.#zone.offset(this.#endOfDay(this.#currentLocalTime()));
   }
 
   /**
@@ -870,7 +892,7 @@ export class CronDate {
   }
 
   /**
-   * A setter argument as the baseline's calendar set read it: null and undefined leave the field alone, and any
+   * A setter argument: null and undefined leave the field alone, and any
    * other value is converted with Number. A boolean, an empty string, or a result that is not finite throws
    * `Invalid unit value <value>`. A string or an object that converts to a finite number is accepted.
    *
@@ -930,7 +952,7 @@ export class CronDate {
     if (isoWeekday === d) {
       return;
     }
-    // The argument is read before it is turned into a day of the month, as the baseline's weekday set read it.
+    // The argument is checked before it is turned into a day of the month, so a bad value changes nothing.
     const unitValue = CronDate.#unitValue(d);
     const changes = unitValue === null ? {} : { day: current.fields.day + (unitValue - isoWeekday) };
     this.#moveToKeepingOffset(this.#resolveSet(current, changes));
@@ -998,15 +1020,7 @@ export class CronDate {
    */
   isLastDayOfMonth(): boolean {
     const { day, month, year } = this.#currentLocalTime().fields;
-
-    // Special handling for February in leap years
-    if (month === 2) {
-      const isLeap = CronDate.#isLeapYear(year);
-      return day === DAYS_IN_MONTH[month - 1] - (isLeap ? 0 : 1);
-    }
-
-    // For other months, check against the static map
-    return day === DAYS_IN_MONTH[month - 1];
+    return day === CronDate.#daysIn(year, month);
   }
 
   /**
@@ -1016,17 +1030,8 @@ export class CronDate {
   isLastWeekdayOfMonth(): boolean {
     const { day, month, year } = this.#currentLocalTime().fields;
 
-    // Get the last day of the current month
-    let lastDay: number;
-    if (month === 2) {
-      // Special handling for February
-      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(year) ? 0 : 1);
-    } else {
-      lastDay = DAYS_IN_MONTH[month - 1];
-    }
-
     // Check if the current day is within 7 days of the end of the month
-    return day > lastDay - 7;
+    return day > CronDate.#daysIn(year, month) - 7;
   }
 
   /**
@@ -1041,12 +1046,7 @@ export class CronDate {
     }
 
     const { day, month, year } = this.#currentLocalTime().fields;
-    let lastDay: number;
-    if (month === 2) {
-      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(year) ? 0 : 1);
-    } else {
-      lastDay = DAYS_IN_MONTH[month - 1];
-    }
+    const lastDay = CronDate.#daysIn(year, month);
 
     // Every remaining day of the month after this one must be a weekend day
     for (let offset = 1; day + offset <= lastDay; offset++) {
