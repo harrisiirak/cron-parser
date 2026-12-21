@@ -3,8 +3,8 @@ import { TimeZone } from './TimeZone';
 const MS_PER_DAY = 86_400_000;
 const MAX_TIMESTAMP_MS = 8.64e15;
 const COMMON_YEAR_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SHORT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const SHORT_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 // Accepted RFC 2822 obsolete zone abbreviations in minutes east of UTC (UT is intentionally excluded)
 const OBSOLETE_OFFSETS: Partial<Record<string, number>> = {
@@ -182,15 +182,19 @@ export class DateParser {
    * @private
    */
   static #readRfc2822(text: string): ParsedParts | null {
-    const match = RFC_2822_RE.exec(cleanRfc2822(text));
+    const cleaned = text
+      .replace(/\([^()]*\)|[\n\t]/g, ' ')
+      .replace(/(\s\s+)/g, ' ')
+      .trim();
+    const match = RFC_2822_RE.exec(cleaned);
     if (match === null) {
       return null;
     }
     const [, weekday, day, month, year, hour, minute, second, obsolete, zulu, offsetHour, offsetMinute] = match;
     let minutes: number | undefined;
-    if (obsolete !== undefined) {
+    if (obsolete) {
       minutes = OBSOLETE_OFFSETS[obsolete];
-    } else if (zulu !== undefined) {
+    } else if (zulu) {
       minutes = 0;
     } else {
       minutes = signedOffset(offsetHour, offsetMinute);
@@ -258,13 +262,15 @@ export class DateParser {
     },
     zone: TimeZone | null,
   ): ParsedParts {
+    const rawYear = parseInt(tokens.year, 10);
+    const year = tokens.year.length === 2 ? (rawYear > 60 ? 1900 + rawYear : 2000 + rawYear) : rawYear;
     return {
       date: {
         kind: 'calendar',
-        year: expandYear(tokens.year),
-        month: monthNumber(tokens.month),
+        year,
+        month: SHORT_MONTHS.indexOf(tokens.month.toLowerCase()) + 1,
         day: parseOptionalInt(tokens.day),
-        weekday: tokens.weekday === undefined ? undefined : weekdayNumber(tokens.weekday),
+        weekday: tokens.weekday ? SHORT_DAYS.indexOf(tokens.weekday.slice(0, 3).toLowerCase()) + 1 : undefined,
       },
       time: parseTimeOfDay(tokens.hour, tokens.minute, tokens.second),
       zone,
@@ -281,39 +287,24 @@ export class DateParser {
    * @private
    */
   static #withTimeAndZone(date: DateParts, match: RegExpExecArray, timeIndex: number): ParsedParts | null {
-    const zone = DateParser.#writtenZone(match, timeIndex + 4);
-    if (zone === undefined) {
-      return null;
+    const zoneIndex = timeIndex + 4;
+    let zone: TimeZone | null = null;
+    if (match[zoneIndex + 3]) {
+      zone = TimeZone.iana(match[zoneIndex + 3]);
+      if (!zone) {
+        return null;
+      }
+    } else if (match[zoneIndex]) {
+      zone = TimeZone.fixed(0);
+    } else if (match[zoneIndex + 1]) {
+      const minutes = signedOffset(match[zoneIndex + 1], match[zoneIndex + 2]);
+      zone = TimeZone.fixed(minutes === 0 ? 0 : minutes);
     }
     return {
       date,
       time: parseTimeOfDay(match[timeIndex], match[timeIndex + 1], match[timeIndex + 2], match[timeIndex + 3]),
       zone,
     };
-  }
-
-  /**
-   * Extracts a time zone or offset starting at capture group `zoneIndex`.
-   *
-   * @param {RegExpExecArray} match - Regex execution result containing zone captures.
-   * @param {number} zoneIndex - Capture group index of the `Z` marker.
-   * @returns {TimeZone | null | undefined} Parsed zone, `null` if omitted, or `undefined` if unrecognized.
-   * @private
-   */
-  static #writtenZone(match: RegExpExecArray, zoneIndex: number): TimeZone | null | undefined {
-    const name = match[zoneIndex + 3];
-    if (name !== undefined) {
-      const zone = TimeZone.iana(name);
-      return zone === null ? undefined : zone;
-    }
-    if (match[zoneIndex] !== undefined) {
-      return TimeZone.fixed(0);
-    }
-    if (match[zoneIndex + 1] !== undefined) {
-      const minutes = signedOffset(match[zoneIndex + 1], match[zoneIndex + 2]);
-      return TimeZone.fixed(minutes === 0 ? 0 : minutes);
-    }
-    return null;
   }
 
   /**
@@ -334,11 +325,16 @@ export class DateParser {
     if (date.kind === 'week') {
       dayStart = DateParser.#weekStart(date.weekYear, date.weekNumber, date.weekday);
     } else if (date.kind === 'ordinal') {
-      dayStart = DateParser.#ordinalStart(date.year, date.ordinal);
+      dayStart =
+        date.ordinal >= 1 && date.ordinal <= (isLeapYear(date.year) ? 366 : 365)
+          ? toLocalTimestamp(date.year, 0, date.ordinal)
+          : null;
     } else {
       dayStart = DateParser.#calendarStart(date, now + initialOffset * 60 * 1000);
     }
-    if (dayStart === null || !isValidTimeOfDay(time)) {
+
+    const timeMs = ((time.hour * 60 + time.minute) * 60 + time.second) * 1000 + time.millisecond;
+    if (dayStart === null || time.minute > 59 || time.second > 59 || timeMs > MS_PER_DAY) {
       return null;
     }
 
@@ -358,8 +354,8 @@ export class DateParser {
       return null;
     }
     if (date.kind === 'calendar' && date.year !== undefined && date.weekday) {
-      const shiftedMs = timestamp + resolved.offset * 60 * 1000;
-      if (isoWeekdayAt(shiftedMs) !== date.weekday) {
+      const isoWeekday = ((new Date(timestamp + resolved.offset * 60 * 1000).getUTCDay() + 6) % 7) + 1;
+      if (isoWeekday !== date.weekday) {
         return null;
       }
     }
@@ -380,25 +376,15 @@ export class DateParser {
     const year = date.year ?? now.getUTCFullYear();
     const month = date.month ?? (hasYear ? 1 : now.getUTCMonth() + 1);
     const day = date.day ?? (hasYear ? 1 : now.getUTCDate());
-    if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    if (
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > (month === 2 && isLeapYear(year) ? 29 : COMMON_YEAR_DAYS_IN_MONTH[month - 1])
+    ) {
       return null;
     }
     return toLocalTimestamp(year, month - 1, day);
-  }
-
-  /**
-   * Computes local midnight in milliseconds for an ISO ordinal date.
-   *
-   * @param {number} year - Full calendar year.
-   * @param {number} ordinal - One-based day of year.
-   * @returns {number | null} Local midnight in milliseconds, or `null` if out of range.
-   * @private
-   */
-  static #ordinalStart(year: number, ordinal: number): number | null {
-    if (ordinal < 1 || ordinal > (isLeapYear(year) ? 366 : 365)) {
-      return null;
-    }
-    return toLocalTimestamp(year, 0, ordinal);
   }
 
   /**
@@ -411,26 +397,15 @@ export class DateParser {
    * @private
    */
   static #weekStart(weekYear: number, weekNumber: number, weekday: number): number | null {
-    if (weekNumber < 1 || weekNumber > weeksInYear(weekYear) || weekday < 1 || weekday > 7) {
+    const jan1Day = new Date(toLocalTimestamp(weekYear, 0, 1)).getUTCDay();
+    const maxWeeks = jan1Day === 4 || (isLeapYear(weekYear) && jan1Day === 3) ? 53 : 52;
+    if (weekNumber < 1 || weekNumber > maxWeeks || weekday < 1 || weekday > 7) {
       return null;
     }
     const jan4 = toLocalTimestamp(weekYear, 0, 4);
     const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * MS_PER_DAY;
     return monday + ((weekNumber - 1) * 7 + weekday - 1) * MS_PER_DAY;
   }
-}
-
-/**
- * Strips parenthesized RFC 2822 comments and normalizes whitespace.
- *
- * @param {string} text - Raw RFC 2822 candidate string.
- * @returns {string} Cleaned string.
- */
-function cleanRfc2822(text: string): string {
-  return text
-    .replace(/\([^()]*\)|[\n\t]/g, ' ')
-    .replace(/(\s\s+)/g, ' ')
-    .trim();
 }
 
 /**
@@ -461,22 +436,8 @@ function parseTimeOfDay(hour?: string, minute?: string, second?: string, fractio
     hour: parseOptionalInt(hour) ?? 0,
     minute: parseOptionalInt(minute) ?? 0,
     second: parseOptionalInt(second) ?? 0,
-    millisecond: fraction === undefined ? 0 : Math.floor(parseFloat(`0.${fraction}`) * 1000),
+    millisecond: fraction ? parseInt(fraction.slice(0, 3).padEnd(3, '0'), 10) : 0,
   };
-}
-
-/**
- * Expands a two-digit year using cutoff 60 (`00`–`60` -> 2000–2060, `61`–`99` -> 1961–1999).
- *
- * @param {string} text - Two-, three-, or four-digit year token.
- * @returns {number} Full year number.
- */
-function expandYear(text: string): number {
-  const year = parseInt(text, 10);
-  if (text.length !== 2 || year > 99) {
-    return year;
-  }
-  return year > 60 ? 1900 + year : 2000 + year;
 }
 
 /**
@@ -486,38 +447,7 @@ function expandYear(text: string): number {
  * @returns {number | undefined} Parsed integer, or `undefined`.
  */
 function parseOptionalInt(text: string | undefined): number | undefined {
-  return text === undefined ? undefined : parseInt(text, 10);
-}
-
-/**
- * Resolves a three-letter English month name (case-insensitive) to a 1-based month number.
- *
- * @param {string} name - Short English month name.
- * @returns {number} One-based month number (1 to 12), or 0 if unmatched.
- */
-function monthNumber(name: string): number {
-  return SHORT_MONTHS.findIndex((month) => month.toLowerCase() === name.toLowerCase()) + 1;
-}
-
-/**
- * Resolves an English weekday name (case-insensitive) to an ISO weekday number (Monday 1 to Sunday 7).
- *
- * @param {string} name - Short or long English weekday name.
- * @returns {number} ISO weekday number (1 to 7), or 0 if unmatched.
- */
-function weekdayNumber(name: string): number {
-  return SHORT_DAYS.findIndex((day) => day.toLowerCase() === name.slice(0, 3).toLowerCase()) + 1;
-}
-
-/**
- * Returns the number of ISO weeks in `year` (52 or 53).
- *
- * @param {number} year - Calendar year.
- * @returns {number} 52 or 53.
- */
-function weeksInYear(year: number): number {
-  const jan1 = new Date(toLocalTimestamp(year, 0, 1)).getUTCDay();
-  return jan1 === 4 || (isLeapYear(year) && jan1 === 3) ? 53 : 52;
+  return text ? parseInt(text, 10) : undefined;
 }
 
 /**
@@ -549,29 +479,6 @@ function toLocalTimestamp(
 }
 
 /**
- * Checks whether `time` is within valid time-of-day bounds (`00:00:00.000` to `24:00:00.000`).
- *
- * @param {TimeOfDay} time - Time-of-day fields to validate.
- * @returns {boolean} True when all fields are in range.
- */
-function isValidTimeOfDay(time: TimeOfDay): boolean {
-  const { hour, minute, second, millisecond } = time;
-  const hourOk = (hour >= 0 && hour <= 23) || (hour === 24 && minute === 0 && second === 0 && millisecond === 0);
-  return hourOk && minute >= 0 && minute <= 59 && second >= 0 && second <= 59 && millisecond >= 0 && millisecond <= 999;
-}
-
-/**
- * Returns the number of calendar days in one-based `month` of `year`.
- *
- * @param {number} year - Full calendar year.
- * @param {number} month - One-based month (1 to 12).
- * @returns {number} Day count (28, 29, 30, or 31).
- */
-function daysInMonth(year: number, month: number): number {
-  return month === 2 && isLeapYear(year) ? 29 : COMMON_YEAR_DAYS_IN_MONTH[month - 1];
-}
-
-/**
  * Checks whether `year` is a Gregorian leap year.
  *
  * @param {number} year - Full calendar year.
@@ -579,14 +486,4 @@ function daysInMonth(year: number, month: number): number {
  */
 function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-}
-
-/**
- * Computes the ISO weekday (Monday 1 to Sunday 7) for a local timestamp encoded as UTC milliseconds.
- *
- * @param {number} localMs - Local timestamp in milliseconds.
- * @returns {number} ISO weekday number (1 to 7), or `NaN` if outside the Date range.
- */
-function isoWeekdayAt(localMs: number): number {
-  return ((new Date(localMs).getUTCDay() + 6) % 7) + 1;
 }

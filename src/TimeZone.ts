@@ -72,7 +72,7 @@ export abstract class TimeZone {
    * @returns {TimeZone | null} The resolved time zone, or `null` for an empty or unrecognized string.
    */
   static from(name?: string | null): TimeZone | null {
-    if (name === undefined || name === null) {
+    if (name == null) {
       return SYSTEM_ZONE;
     }
     const lowered = name.toLowerCase();
@@ -278,7 +278,7 @@ class IanaZone extends TimeZone {
   protected offsetAt(timestampMs: number): number {
     const blockIndex = Math.floor(timestampMs / OFFSET_BLOCK_MS);
     let block = this.#blocks.get(blockIndex);
-    if (block === undefined) {
+    if (!block) {
       if (this.#blocks.size >= MAX_CACHED_BLOCKS) {
         this.#blocks.clear();
       }

@@ -889,7 +889,7 @@ export class CronDate {
    * @private
    */
   static #parseUnitValue(value: unknown): number | null {
-    if (value === undefined || value === null) {
+    if (value == null) {
       return null;
     }
     const numeric = Number(value);
