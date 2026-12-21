@@ -900,6 +900,13 @@ describe('CronDate', () => {
       expect(new CronDate(Date.UTC(12345, 0, 1), 'UTC').toJSON()).toBe('+012345-01-01T00:00:00.000Z');
     });
 
+    test('toJSON prints a negative year with a minus sign and six digits', () => {
+      const raw = new Date(0);
+      raw.setUTCFullYear(-1, 0, 1);
+      raw.setUTCHours(0, 0, 0, 0);
+      expect(new CronDate(raw, 'UTC').toJSON()).toBe('-000001-01-01T00:00:00.000Z');
+    });
+
     test('toISOString is UTC whatever the zone', () => {
       expect(new CronDate(0, 'Europe/Tallinn').toISOString()).toBe('1970-01-01T00:00:00.000Z');
     });
