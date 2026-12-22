@@ -162,7 +162,7 @@ export class CronFieldCollection {
     // of week combine with OR), so the day of month need not be reachable.
     // With several months, the expression is valid if the smallest day of
     // month fits in at least one of them.
-    if (!dayOfMonth.hasLastChar && !dayOfMonth.hasLastWeekdayChar && dayOfWeek.isWildcard) {
+    if (!dayOfMonth.hasLastChar && dayOfWeek.isWildcard) {
       const longestMonth = Math.max(...month.values.map((value) => CronMonth.daysInMonth[value - 1]));
       if (!(parseInt(dayOfMonth.values[0] as string, 10) <= longestMonth)) {
         throw new Error('Invalid explicit day of month definition');
@@ -251,10 +251,20 @@ export class CronFieldCollection {
       const prevItem = arr[i - 1] || current.start;
       const nextItem = arr[i + 1];
 
-      // If the current item is a string such as 'L', 'LW' or '5L', push the current
-      // FieldRange to the output and create a new FieldRange with the current item
-      // as the start. String values are special cases handled separately.
-      if (typeof item === 'string') {
+      // A last-weekday value such as '5L' is a special case like 'L', 'W' and 'LW':
+      // push the current FieldRange to the output and create a new FieldRange
+      // with the current item as the start.
+      if (typeof item === 'string' && item !== 'L' && item !== 'W' && item !== 'LW') {
+        output.push(current);
+        output.push({ start: item, count: 1 });
+        current = undefined;
+        return;
+      }
+
+      // If the current item is 'L' or 'W', push the current FieldRange to the output and
+      // create a new FieldRange with the current item as the start.
+      // 'L' and 'W' characters are special cases that need to be handled separately.
+      if (item === 'L' || item === 'W') {
         output.push(current);
         output.push({ start: item, count: 1 });
         current = undefined;
@@ -390,8 +400,8 @@ export class CronFieldCollection {
     let values = field.values;
     if (field instanceof CronDayOfWeek) {
       max = 6;
-      // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
-      values = this.#dayOfWeek.values.filter((value) => value !== 7);
+      const dayOfWeek = this.#dayOfWeek.values;
+      values = dayOfWeek[dayOfWeek.length - 1] === 7 ? dayOfWeek.slice(0, -1) : dayOfWeek;
     }
     if (field instanceof CronDayOfMonth) {
       max = this.#month.values.length === 1 ? CronMonth.daysInMonth[this.#month.values[0] - 1] : field.max;
