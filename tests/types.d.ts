@@ -70,5 +70,15 @@ expectNotAssignable<DayOfWeekRange>(8);
 expectNotAssignable<DayOfWeekRange>(0.5);
 expectNotAssignable<DayOfWeekRange>(6.5);
 
+// Assert that DayOfWeekRange includes the last-weekday forms the parser produces
+expectAssignable<DayOfWeekRange>('0L');
+expectAssignable<DayOfWeekRange>('5L');
+expectAssignable<DayOfWeekRange>('7L');
+
+// Assert that DayOfWeekRange does not include a standalone L or out-of-range forms
+expectNotAssignable<DayOfWeekRange>('L');
+expectNotAssignable<DayOfWeekRange>('8L');
+expectNotAssignable<DayOfWeekRange>('l');
+
 // Assert the MonthsEnum
 expectAssignable<keyof typeof Months>('jan');
