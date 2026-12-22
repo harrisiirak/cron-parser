@@ -14,7 +14,7 @@ export function joinList(items: readonly string[]): string {
 /**
  * Adds the English ordinal ending to a number, such as `1st`, `12th`, or `22nd`.
  *
- * @param {number} value - Positive whole number.
+ * @param {number} value - Positive number, normally whole. A fraction gets `th`.
  * @returns {string} The number with its ending.
  */
 export function toOrdinal(value: number): string {

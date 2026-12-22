@@ -57,7 +57,8 @@ export class CronDescriber {
   }
 
   /**
-   * Describes the second, minute, and hour fields, as clock times when each run has a fixed time of day.
+   * Describes the second, minute, and hour fields. Clock times are used for one second and one minute when the
+   * hours are listed one by one, not as a range or a step.
    *
    * @returns {string} Clock times such as `09:00 and 17:00`, or parts such as `minute 0 past every 2nd hour`.
    * @private
@@ -89,10 +90,10 @@ export class CronDescriber {
   }
 
   /**
-   * Describes the day-of-month and day-of-week fields. When both are restricted, a day has to match only one
-   * of them, so they are joined with `or`, and either one covering every day makes the other irrelevant.
+   * Describes the day-of-month and day-of-week fields. When both are restricted, a day runs if it matches at
+   * least one of them, so they are joined with `or`, and either one covering every day makes the other irrelevant.
    *
-   * @returns {string} The days, or an empty string when the expression runs every day.
+   * @returns {string} The days, or an empty string when no day of the selected months is ruled out.
    * @private
    */
   #describeDays(): string {
@@ -156,7 +157,7 @@ export class CronDescriber {
     );
 
     const parts: string[] = [];
-    if (nthDay <= 0) {
+    if (!(nthDay > 0)) {
       parts.push(...CronDescriber.#listWeekdays(weekdays));
     } else if (weekdays.length > 0) {
       parts.push(`the ${toOrdinal(nthDay)} ${joinList(weekdays.map((weekday) => WEEKDAY_NAMES[weekday]))}`);
@@ -176,8 +177,8 @@ export class CronDescriber {
   #coversEveryDayOfMonth(): boolean {
     const { month, dayOfMonth } = this.#fields;
     const longestMonth = Math.max(...month.values.map((value) => CronMonth.daysInMonth[value - 1]));
-    const days = CronDescriber.#onlyNumbers(dayOfMonth.values).filter((day) => day <= longestMonth);
-    return new Set(days).size === longestMonth;
+    const days = CronDescriber.#onlyNumbers(dayOfMonth.values);
+    return Array.from({ length: longestMonth }, (_, index) => index + 1).every((day) => days.includes(day));
   }
 
   /**
@@ -188,7 +189,11 @@ export class CronDescriber {
    */
   #coversEveryDayOfWeek(): boolean {
     const { values, nthDay } = this.#fields.dayOfWeek;
-    return nthDay <= 0 && CronDescriber.#toWeekdays(CronDescriber.#onlyNumbers(values)).length === 7;
+    if (nthDay > 0) {
+      return false;
+    }
+    const weekdays = CronDescriber.#toWeekdays(CronDescriber.#onlyNumbers(values));
+    return WEEKDAY_NAMES.every((_, weekday) => weekdays.includes(weekday));
   }
 
   /**
@@ -218,30 +223,28 @@ export class CronDescriber {
   /**
    * Lists weekdays by name. Three or more in a row become one range, counting Sunday as next to Monday.
    *
-   * @param {number[]} weekdays - Sorted weekdays from 0 (Monday) to 6 (Sunday), not all seven.
+   * @param {number[]} weekdays - Distinct weekdays from 0 (Monday) to 6 (Sunday), not all seven.
    * @returns {string[]} The weekday names and ranges, ordered by the day they start on.
    * @private
    */
   static #listWeekdays(weekdays: number[]): string[] {
-    const texts: string[] = [];
     const isSelected = (weekday: number) => weekdays.includes(weekday % 7);
-    for (const weekday of weekdays) {
-      let first = weekday;
-      while (isSelected(first + 6)) {
-        first = (first + 6) % 7;
+    const firstDays = weekdays.filter((weekday) => !isSelected(weekday + 6));
+    const entries: { weekday: number; text: string }[] = [];
+    for (const first of firstDays) {
+      const run = [first];
+      while (isSelected(first + run.length)) {
+        run.push((first + run.length) % 7);
       }
-      let count = 1;
-      while (isSelected(first + count)) {
-        count++;
-      }
-      if (count < 3) {
-        texts.push(WEEKDAY_NAMES[weekday]);
-      } else if (weekday === first) {
-        const last = (first + count - 1) % 7;
-        texts.push(`every day-of-week from ${WEEKDAY_NAMES[first]} through ${WEEKDAY_NAMES[last]}`);
+      if (run.length >= 3) {
+        const last = run[run.length - 1];
+        const text = `every day-of-week from ${WEEKDAY_NAMES[first]} through ${WEEKDAY_NAMES[last]}`;
+        entries.push({ weekday: first, text });
+      } else {
+        entries.push(...run.map((weekday) => ({ weekday, text: WEEKDAY_NAMES[weekday] })));
       }
     }
-    return texts;
+    return entries.sort((a, b) => a.weekday - b.weekday).map((entry) => entry.text);
   }
 
   /**
@@ -370,7 +373,8 @@ class FieldUnit {
   }
 
   /**
-   * Turns one range into entries: up to three stepped values are listed, anything longer is named as a range.
+   * Turns one range into entries. One or two values are listed, and so are three values with a step above 1.
+   * Anything else is named as a range.
    *
    * @param {FieldRange} range - Range with numeric bounds.
    * @returns {FieldEntry[]} One entry for a range, or one entry for each listed value.

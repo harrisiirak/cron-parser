@@ -1,6 +1,6 @@
 import { CronExpressionParser } from '../src/CronExpressionParser';
 import { CronFieldCollection } from '../src/CronFieldCollection';
-import { CronDayOfWeek } from '../src/fields/CronDayOfWeek';
+import { CronDayOfWeek, DayOfMonthRange, DayOfWeekRange } from '../src/fields';
 
 const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
 
@@ -273,6 +273,20 @@ describe('CronDescriber', () => {
       dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { nthDayOfWeek: -1 }),
     }).describe();
     expect(described).toBe('At 00:00.');
+  });
+
+  test('a fractional weekday next to all seven weekdays is every day', () => {
+    const { fields } = CronExpressionParser.parse('0 0 * * *');
+    const dayOfWeek = [0, 1, 2, 3, 4, 5, 6, 6.5] as DayOfWeekRange[];
+    expect(CronFieldCollection.from(fields, { dayOfWeek }).describe()).toBe('At 00:00.');
+  });
+
+  test('a fractional day does not stand in for a missing day of the month', () => {
+    const { fields } = CronExpressionParser.parse('0 0 * 2 *');
+    const dayOfMonth = [...Array.from({ length: 27 }, (_, index) => index + 1), 28.5, 29] as DayOfMonthRange[];
+    expect(CronFieldCollection.from(fields, { dayOfMonth }).describe()).toBe(
+      'At 00:00 on every day-of-month from 1 through 27, day-of-month 28.5, and day-of-month 29 in February.',
+    );
   });
 
   test('an nth weekday with only a last weekday names the last one', () => {
