@@ -1,4 +1,5 @@
 import { CronExpressionParser } from '../src/CronExpressionParser';
+import { CronFieldCollection } from '../src/CronFieldCollection';
 
 const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
 
@@ -153,6 +154,217 @@ describe('describe()', () => {
 
   test('a month range and a single month', () => {
     expect(sentence('0 0 * 1-3,7 *')).toBe('At 00:00 in every month from January through March and July.');
+  });
+
+  test('one day of the month', () => {
+    expect(sentence('0 0 1 * *')).toBe('At 00:00 on day-of-month 1.');
+  });
+
+  test('a day of month range', () => {
+    expect(sentence('0 4 8-14 * *')).toBe('At 04:00 on every day-of-month from 8 through 14.');
+  });
+
+  test('a day of month step always names its range', () => {
+    expect(sentence('0 0 */2 * *')).toBe('At 00:00 on every 2nd day-of-month from 1 through 31.');
+  });
+
+  test('the last day of the month', () => {
+    expect(sentence('0 0 L * *')).toBe('At 00:00 on the last day of the month.');
+  });
+
+  test('the last weekday of the month', () => {
+    expect(sentence('0 0 LW * *')).toBe('At 00:00 on the last weekday of the month.');
+  });
+
+  test('a day of month and the last day', () => {
+    expect(sentence('0 0 1,L * *')).toBe('At 00:00 on day-of-month 1 and the last day of the month.');
+  });
+
+  test('two days of month and the last day each name the unit', () => {
+    expect(sentence('0 0 1,15,L * *')).toBe(
+      'At 00:00 on day-of-month 1, day-of-month 15, and the last day of the month.',
+    );
+  });
+
+  test('the last day and the last weekday together', () => {
+    expect(sentence('0 0 L,LW * *')).toBe('At 00:00 on the last day of the month and the last weekday of the month.');
+  });
+
+  test('all days of month written as a range are every day', () => {
+    expect(sentence('0 0 1-31 * *')).toBe('At 00:00.');
+  });
+
+  test('all days of February are every day', () => {
+    expect(sentence('0 0 1-29 2 *')).toBe('At 00:00 in February.');
+  });
+
+  test('February without the 29th is a range', () => {
+    expect(sentence('0 0 1-28 2 *')).toBe('At 00:00 on every day-of-month from 1 through 28 in February.');
+  });
+
+  test('a day of month range is not cut to the length of the months', () => {
+    expect(sentence('0 0 27-31 2,4 *')).toBe(
+      'At 00:00 on every day-of-month from 27 through 31 in February and April.',
+    );
+  });
+
+  test('question marks add no day text', () => {
+    expect(sentence('0 0 ? * ?')).toBe('At 00:00.');
+  });
+
+  test('Sunday written as 0', () => {
+    expect(sentence('0 0 * * 0')).toBe('At 00:00 on Sunday.');
+  });
+
+  test('Sunday written as 7', () => {
+    expect(sentence('0 0 * * 7')).toBe('At 00:00 on Sunday.');
+  });
+
+  test('Saturday comes before Sunday', () => {
+    expect(sentence('0 0 * * 6,0')).toBe('At 00:00 on Saturday and Sunday.');
+  });
+
+  test('a weekday range', () => {
+    expect(sentence('0 22 * * 1-5')).toBe('At 22:00 on every day-of-week from Monday through Friday.');
+  });
+
+  test('a weekday range that ends on Sunday', () => {
+    expect(sentence('0 0 * * 5-7')).toBe('At 00:00 on every day-of-week from Friday through Sunday.');
+  });
+
+  test('a weekday range that starts on Sunday', () => {
+    expect(sentence('0 0 * * 0-4')).toBe('At 00:00 on every day-of-week from Sunday through Thursday.');
+  });
+
+  test('a weekday range across Sunday next to a single weekday', () => {
+    expect(sentence('0 0 * * 6,0,1,3')).toBe(
+      'At 00:00 on Wednesday and every day-of-week from Saturday through Monday.',
+    );
+  });
+
+  test('three separate weekdays', () => {
+    expect(sentence('0 0 * * 1,3,5')).toBe('At 00:00 on Monday, Wednesday, and Friday.');
+  });
+
+  test('a weekday step is listed', () => {
+    expect(sentence('0 0 * * */2')).toBe('At 00:00 on Tuesday, Thursday, Saturday, and Sunday.');
+  });
+
+  test('all weekdays written as a range are every day', () => {
+    expect(sentence('0 0 * * 0-6')).toBe('At 00:00.');
+  });
+
+  test('the first weekday of its kind in the month', () => {
+    expect(sentence('0 0 * * 1#1')).toBe('At 00:00 on the 1st Monday of the month.');
+  });
+
+  test('the second weekday of its kind in the month', () => {
+    expect(sentence('0 0 * * 1#2')).toBe('At 00:00 on the 2nd Monday of the month.');
+  });
+
+  test('the fifth weekday of its kind in the month', () => {
+    expect(sentence('0 0 * * 1#5')).toBe('At 00:00 on the 5th Monday of the month.');
+  });
+
+  test('the second of every weekday in the month', () => {
+    expect(sentence('0 0 * * *#2')).toBe(
+      'At 00:00 on the 2nd Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, and Sunday of the month.',
+    );
+  });
+
+  test('the last weekday of its kind in the month', () => {
+    expect(sentence('0 0 * * 5L')).toBe('At 00:00 on the last Friday of the month.');
+  });
+
+  test('the last Sunday written as 7', () => {
+    expect(sentence('0 0 * * 7L')).toBe('At 00:00 on the last Sunday of the month.');
+  });
+
+  test('a weekday and a last weekday', () => {
+    expect(sentence('0 0 * * 1,3L')).toBe('At 00:00 on Monday and the last Wednesday of the month.');
+  });
+
+  test('two last weekdays', () => {
+    expect(sentence('0 0 * * 1L,5L')).toBe('At 00:00 on the last Monday and the last Friday of the month.');
+  });
+
+  test('last weekdays are ordered and Sunday is said once', () => {
+    expect(sentence('0 0 * * 0L,5L,7L')).toBe('At 00:00 on the last Friday and the last Sunday of the month.');
+  });
+
+  test('a day of month or a weekday', () => {
+    expect(sentence('0 0 1 * 1')).toBe('At 00:00 on day-of-month 1 or on Monday.');
+  });
+
+  test('two days of month or a weekday', () => {
+    expect(sentence('0 0 1,15 * 3')).toBe('At 00:00 on day-of-month 1 and 15 or on Wednesday.');
+  });
+
+  test('a day of month step or a weekday', () => {
+    expect(sentence('0 0 */2 * 1')).toBe('At 00:00 on every 2nd day-of-month from 1 through 31 or on Monday.');
+  });
+
+  test('the last day or a last weekday', () => {
+    expect(sentence('0 0 L * 5L')).toBe('At 00:00 on the last day of the month or on the last Friday of the month.');
+  });
+
+  test('a day of month with all weekdays is every day', () => {
+    expect(sentence('0 0 1 * 0-6')).toBe('At 00:00.');
+  });
+
+  test('all days of month with a weekday is every day', () => {
+    expect(sentence('0 0 */1 * 1')).toBe('At 00:00.');
+  });
+
+  test('a day of month in a month step', () => {
+    expect(sentence('0 0 1 */3 *')).toBe('At 00:00 on day-of-month 1 in every 3rd month.');
+  });
+
+  test('a day of month in two months', () => {
+    expect(sentence('0 0 1 1,7 *')).toBe('At 00:00 on day-of-month 1 in January and July.');
+  });
+
+  test('time ranges on weekdays', () => {
+    expect(sentence('*/15 9-17 * * 1-5')).toBe(
+      'At every 15th minute past every hour from 9 through 17 on every day-of-week from Monday through Friday.',
+    );
+  });
+
+  test('a short expression fills in the missing fields', () => {
+    expect(sentence('1')).toBe('At every minute on Monday.');
+  });
+
+  test('a predefined expression', () => {
+    expect(sentence('@weekdays')).toBe('At 00:00 on every day-of-week from Monday through Friday.');
+  });
+
+  test('a changed collection describes the changed fields', () => {
+    const { fields } = CronExpressionParser.parse('0 7 * * 1-5');
+    const modified = CronFieldCollection.from(fields, { hour: [8], minute: [30], dayOfWeek: [1, 3, 5] });
+    expect(modified.describe()).toBe('At 08:30 on Monday, Wednesday, and Friday.');
+  });
+
+  test('Sunday set as 7 on a collection is Sunday', () => {
+    const { fields } = CronExpressionParser.parse('0 7 * * 1-5');
+    expect(CronFieldCollection.from(fields, { dayOfWeek: [7] }).describe()).toBe('At 07:00 on Sunday.');
+  });
+
+  test('Sunday set as both 0 and 7 on a collection is said once', () => {
+    const { fields } = CronExpressionParser.parse('0 7 * * 1-5');
+    expect(CronFieldCollection.from(fields, { dayOfWeek: [0, 7] }).describe()).toBe('At 07:00 on Sunday.');
+  });
+
+  test('a last weekday copied as a value to another collection is still the last one', () => {
+    const { fields } = CronExpressionParser.parse('0 7 * * 1-5');
+    const dayOfWeek = CronExpressionParser.parse('0 0 * * 5L').fields.dayOfWeek.values;
+    expect(CronFieldCollection.from(fields, { dayOfWeek }).describe()).toBe(
+      'At 07:00 on the last Friday of the month.',
+    );
+  });
+
+  test('a wildcard day stays every day after the month changes', () => {
+    const { fields } = CronExpressionParser.parse('0 0 * 2 *');
+    expect(CronFieldCollection.from(fields, { month: [3] }).describe()).toBe('At 00:00 in March.');
   });
 
   test('a hashed expression shows the values it was given', () => {

@@ -1,4 +1,6 @@
 import type { CronFields, FieldRange } from '../CronFieldCollection';
+import type { CronDayOfWeek } from '../fields/CronDayOfWeek';
+import { CronMonth } from '../fields/CronMonth';
 
 type Entry = { text: string; single: boolean };
 type Unit = { name: string; min: number; length?: number; label?: (value: number) => string };
@@ -23,6 +25,9 @@ const SECOND: Unit = { name: 'second', min: 0, length: 60 };
 const MINUTE: Unit = { name: 'minute', min: 0, length: 60 };
 const HOUR: Unit = { name: 'hour', min: 0, length: 24 };
 const MONTH: Unit = { name: 'month', min: 1, length: 12, label: (value) => MONTH_NAMES[value - 1] };
+const DAY_OF_MONTH: Unit = { name: 'day-of-month', min: 1 };
+
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /**
  * Describes the parsed fields in one English sentence, such as "At 04:05.".
@@ -31,7 +36,7 @@ const MONTH: Unit = { name: 'month', min: 1, length: 12, label: (value) => MONTH
  * @returns {string} The sentence
  */
 export function describeFields(fields: CronFields, compact: Compact): string {
-  return `At ${describeTime(fields, compact)}${describeMonths(fields, compact)}.`;
+  return `At ${describeTime(fields, compact)}${describeDays(fields, compact)}${describeMonths(fields, compact)}.`;
 }
 
 function describeTime(fields: CronFields, compact: Compact): string {
@@ -68,6 +73,122 @@ function describeMonths(fields: CronFields, compact: Compact): string {
     return '';
   }
   return ` in ${joinEntries(toEntries(months, MONTH, compact), MONTH)}`;
+}
+
+function describeDays(fields: CronFields, compact: Compact): string {
+  const { dayOfMonth, dayOfWeek } = fields;
+  if (dayOfMonth.isWildcard && dayOfWeek.isWildcard) {
+    return '';
+  }
+  if (dayOfWeek.isWildcard) {
+    return coversEveryDayOfMonth(fields) ? '' : ` on ${describeDayOfMonth(fields, compact)}`;
+  }
+  if (dayOfMonth.isWildcard) {
+    return coversEveryDayOfWeek(dayOfWeek) ? '' : ` on ${describeDayOfWeek(dayOfWeek)}`;
+  }
+  if (coversEveryDayOfMonth(fields) || coversEveryDayOfWeek(dayOfWeek)) {
+    return '';
+  }
+  return ` on ${describeDayOfMonth(fields, compact)} or on ${describeDayOfWeek(dayOfWeek)}`;
+}
+
+function coversEveryDayOfMonth(fields: CronFields): boolean {
+  const longestMonth = Math.max(...fields.month.values.map((month) => CronMonth.daysInMonth[month - 1]));
+  const days = new Set(numbersOf(fields.dayOfMonth.values));
+  return Array.from({ length: longestMonth }, (_, index) => index + 1).every((day) => days.has(day));
+}
+
+function coversEveryDayOfWeek(dayOfWeek: CronDayOfWeek): boolean {
+  return dayOfWeek.nthDay === 0 && new Set(numbersOf(dayOfWeek.values).map(weekdayPosition)).size === 7;
+}
+
+function describeDayOfMonth(fields: CronFields, compact: Compact): string {
+  const values = fields.dayOfMonth.values;
+  const entries = toEntries(numbersOf(values), DAY_OF_MONTH, compact);
+  if (values.includes('L')) {
+    entries.push({ text: 'the last day of the month', single: false });
+  }
+  if (values.includes('LW')) {
+    entries.push({ text: 'the last weekday of the month', single: false });
+  }
+  return joinEntries(entries, DAY_OF_MONTH);
+}
+
+function describeDayOfWeek(dayOfWeek: CronDayOfWeek): string {
+  const values = dayOfWeek.values;
+  const positions = sortedUnique(numbersOf(values).map(weekdayPosition));
+  const lastPositions = sortedUnique(stringsOf(values).map((value) => weekdayPosition(parseInt(value, 10))));
+  const nth = dayOfWeek.nthDay;
+
+  const parts: string[] = [];
+  if (nth > 0) {
+    if (positions.length > 0) {
+      parts.push(`the ${ordinal(nth)} ${joinList(positions.map(weekdayName))}`);
+    }
+  } else {
+    parts.push(...weekdayEntries(positions));
+  }
+  parts.push(...lastPositions.map((position) => `the last ${weekdayName(position)}`));
+
+  const text = joinList(parts);
+  return nth > 0 || lastPositions.length > 0 ? `${text} of the month` : text;
+}
+
+/**
+ * Lists the weekdays that run, Monday first. A run of three or more days in
+ * a row (Sunday next to Monday) becomes one range; shorter runs are listed.
+ * @param {number[]} positions - Weekday positions, sorted, from 0 (Monday) to 6 (Sunday)
+ * @returns {string[]} The entries in order
+ */
+function weekdayEntries(positions: number[]): string[] {
+  const present = new Set(positions);
+  const entries: { position: number; text: string }[] = [];
+  for (const start of positions) {
+    if (present.has((start + 6) % 7)) {
+      continue;
+    }
+    let count = 1;
+    while (present.has((start + count) % 7)) {
+      count++;
+    }
+    if (count >= 3) {
+      const end = (start + count - 1) % 7;
+      const text = `every day-of-week from ${weekdayName(start)} through ${weekdayName(end)}`;
+      entries.push({ position: start, text });
+    } else {
+      for (let offset = 0; offset < count; offset++) {
+        const position = (start + offset) % 7;
+        entries.push({ position, text: weekdayName(position) });
+      }
+    }
+  }
+  return entries.sort((a, b) => a.position - b.position).map((entry) => entry.text);
+}
+
+/**
+ * Maps a day of the week to its position in a Monday-first week, 0 for Monday
+ * to 6 for Sunday. Day 7 is Sunday too, so it gives the same position as 0.
+ * @param {number} day - A day of the week from 0 to 7
+ * @returns {number} The position from 0 to 6
+ */
+function weekdayPosition(day: number): number {
+  return (day + 6) % 7;
+}
+
+function weekdayName(position: number): string {
+  return WEEKDAY_NAMES[position];
+}
+
+function numbersOf(values: readonly (number | string)[]): number[] {
+  return values.filter((value): value is number => typeof value === 'number');
+}
+
+function stringsOf(values: readonly (number | string)[]): string[] {
+  return values.filter((value): value is string => typeof value === 'string');
+}
+
+function sortedUnique(values: number[]): number[] {
+  return [...new Set(values)].sort((a, b) => a - b);
 }
 
 function describeValues(values: number[], unit: Unit, compact: Compact): string {
