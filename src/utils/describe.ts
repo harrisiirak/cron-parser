@@ -99,7 +99,7 @@ function coversEveryDayOfMonth(fields: CronFields): boolean {
 }
 
 function coversEveryDayOfWeek(dayOfWeek: CronDayOfWeek): boolean {
-  return dayOfWeek.nthDay === 0 && new Set(numbersOf(dayOfWeek.values).map(weekdayPosition)).size === 7;
+  return dayOfWeek.nthDay <= 0 && new Set(numbersOf(dayOfWeek.values).map(weekdayPosition)).size === 7;
 }
 
 function describeDayOfMonth(fields: CronFields, compact: Compact): string {
@@ -208,10 +208,12 @@ function pad(value: number): string {
 }
 
 function toEntries(values: number[], unit: Unit, compact: Compact): Entry[] {
-  return compact(values).flatMap((range) => rangeEntries(range, unit));
+  const ranges = compact(values);
+  const onlyRange = ranges.length === 1;
+  return ranges.flatMap((range) => rangeEntries(range, unit, onlyRange));
 }
 
-function rangeEntries(range: FieldRange, unit: Unit): Entry[] {
+function rangeEntries(range: FieldRange, unit: Unit, onlyRange: boolean): Entry[] {
   const start = range.start as number;
   if (range.count === 1) {
     return [valueEntry(start, unit)];
@@ -225,7 +227,8 @@ function rangeEntries(range: FieldRange, unit: Unit): Entry[] {
   if (step === 1) {
     return [spanEntry(`every ${unit.name}`, start, end, unit)];
   }
-  if (isWholeFieldInSteps(range, unit)) {
+  // The short form needs the whole field as one range; another range breaks the step.
+  if (onlyRange && isWholeFieldInSteps(range, unit)) {
     return [{ text: `every ${ordinal(step)} ${unit.name}`, single: false }];
   }
   if (range.count === 3) {

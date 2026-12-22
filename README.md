@@ -365,6 +365,8 @@ CronExpressionParser.parse('0 22 * * 1-5').describe(); // "At 22:00 on every day
 CronExpressionParser.parse('0 0 1 * 1').describe(); // "At 00:00 on day-of-month 1 or on Monday."
 ```
 
+When both day of month and day of week are restricted, the expression runs on days that match either one, so the sentence joins them with "or".
+
 The sentence is built from the parsed fields, so `H` shows the value it was given, and a collection made with `CronFieldCollection.from` can be described too. It is in English with a 24-hour clock, and does not mention the timezone.
 
 ### Hash support

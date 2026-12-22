@@ -1,5 +1,6 @@
 import { CronExpressionParser } from '../src/CronExpressionParser';
 import { CronFieldCollection } from '../src/CronFieldCollection';
+import { CronDayOfWeek } from '../src/fields/CronDayOfWeek';
 
 const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
 
@@ -38,6 +39,14 @@ describe('describe()', () => {
 
   test('an evenly spaced minute list reads as a step', () => {
     expect(sentence('0,15,30,45 * * * *')).toBe('At every 15th minute.');
+  });
+
+  test('a stepped minute list with one more minute lists each minute', () => {
+    expect(sentence('0,20,40,50 * * * *')).toBe('At minute 0, 20, 40, and 50.');
+  });
+
+  test('a stepped minute list with one more minute names the range', () => {
+    expect(sentence('0,15,30,45,50 * * * *')).toBe('At every 15th minute from 0 through 45 and minute 50.');
   });
 
   test('a minute step in one hour', () => {
@@ -94,6 +103,10 @@ describe('describe()', () => {
 
   test('an hour step with two values is two clock times', () => {
     expect(sentence('0 */12 * * *')).toBe('At 00:00 and 12:00.');
+  });
+
+  test('a stepped hour list with one more hour is clock times', () => {
+    expect(sentence('0 0,8,16,20 * * *')).toBe('At 00:00, 08:00, 16:00, and 20:00.');
   });
 
   test('an hour step that divides the day', () => {
@@ -254,6 +267,18 @@ describe('describe()', () => {
     expect(sentence('0 0 * * 0-6')).toBe('At 00:00.');
   });
 
+  test('a negative nth weekday is treated as no nth weekday', () => {
+    const { fields } = CronExpressionParser.parse('0 0 * * 1');
+    const described = CronFieldCollection.from(fields, {
+      dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { nthDayOfWeek: -1 }),
+    }).describe();
+    expect(described).toBe('At 00:00.');
+  });
+
+  test('Monday comes before Sunday when Sunday is written as 0', () => {
+    expect(sentence('0 0 * * 0,1')).toBe('At 00:00 on Monday and Sunday.');
+  });
+
   test('the first weekday of its kind in the month', () => {
     expect(sentence('0 0 * * 1#1')).toBe('At 00:00 on the 1st Monday of the month.');
   });
@@ -322,6 +347,10 @@ describe('describe()', () => {
 
   test('a day of month in two months', () => {
     expect(sentence('0 0 1 1,7 *')).toBe('At 00:00 on day-of-month 1 in January and July.');
+  });
+
+  test('a stepped month list with one more month lists the months', () => {
+    expect(sentence('0 0 1 1,5,9,11 *')).toBe('At 00:00 on day-of-month 1 in January, May, September, and November.');
   });
 
   test('time ranges on weekdays', () => {
