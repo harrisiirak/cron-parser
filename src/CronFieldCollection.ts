@@ -10,7 +10,7 @@ import {
   CronChars,
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
-import { describeFields } from './utils/describe';
+import { CronDescriber } from './CronDescriber';
 
 export type FieldRange = {
   start: number | CronChars;
@@ -446,7 +446,7 @@ export class CronFieldCollection {
    * CronExpressionParser.parse('5 4 * * *').fields.describe();
    */
   describe(): string {
-    return describeFields(this, CronFieldCollection.compactField);
+    return new CronDescriber(this, CronFieldCollection.compactField).describe();
   }
 
   /**

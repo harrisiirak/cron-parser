@@ -4,7 +4,7 @@ import { CronDayOfWeek } from '../src/fields/CronDayOfWeek';
 
 const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
 
-describe('describe()', () => {
+describe('CronDescriber', () => {
   test('every minute', () => {
     expect(sentence('* * * * *')).toBe('At every minute.');
   });
@@ -273,6 +273,14 @@ describe('describe()', () => {
       dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { nthDayOfWeek: -1 }),
     }).describe();
     expect(described).toBe('At 00:00.');
+  });
+
+  test('an nth weekday with only a last weekday names the last one', () => {
+    const { fields } = CronExpressionParser.parse('0 0 * * 5L');
+    const described = CronFieldCollection.from(fields, {
+      dayOfWeek: new CronDayOfWeek(fields.dayOfWeek.values, { nthDayOfWeek: 2 }),
+    }).describe();
+    expect(described).toBe('At 00:00 on the last Friday of the month.');
   });
 
   test('Monday comes before Sunday when Sunday is written as 0', () => {
