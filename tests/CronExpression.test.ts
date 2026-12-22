@@ -456,6 +456,7 @@ describe('CronExpression', () => {
       expect(CronExpressionParser.parse('0 0 * * *').stringify()).toEqual('0 0 * * *');
       expect(CronExpressionParser.parse('30 0 0 * * *').stringify()).toEqual('30 0 0 * * *');
       expect(CronExpressionParser.parse('@daily').stringify()).toEqual('0 0 * * *');
+      expect(CronExpressionParser.parse('@secondly').stringify()).toEqual('* * * * * *');
       expect(CronExpressionParser.parse('  @daily  ').stringify()).toEqual('0 0 * * *');
       expect(CronExpressionParser.parse('  0 0 0 * * *  ').stringify()).toEqual('0 0 0 * * *');
       expect(CronExpressionParser.parse('0 7 * * 1-5').stringify()).toEqual('0 7 * * 1-5');
@@ -689,7 +690,7 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
-    test('stringify from fields out of order', () => {
+    test('stringify from fields out of order, keeping non-default seconds by default', () => {
       const expected = '1-5 1 1 1 1 1';
       const str = CronExpression.fieldsToExpression(
         new CronFieldCollection({
