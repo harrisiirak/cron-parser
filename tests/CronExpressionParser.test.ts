@@ -1722,6 +1722,74 @@ describe('CronExpressionParser', () => {
       },
     );
 
+    test.each([
+      // 02:00 -> 03:00, 02:30 runs at 03:30
+      ['America/New_York', '0 30 2 * * *', '2026-03-08T03:05:00-04:00', '2026-03-08T07:30:00.000Z'],
+      ['Europe/Berlin', '0 30 2 * * *', '2026-03-29T03:05:00+02:00', '2026-03-29T01:30:00.000Z'],
+      ['America/New_York', '0 */20 2 * * *', '2026-03-08T03:00:00-04:00', '2026-03-08T07:20:00.000Z'],
+      ['America/New_York', '0 0 2,4 * * *', '2026-03-08T03:00:00-04:00', '2026-03-08T08:00:00.000Z'],
+      // 00:00 -> 01:00, so the skipped hour is the first one of the day
+      ['America/Santiago', '0 30 0 * * *', '2026-09-06T01:05:00-03:00', '2026-09-06T04:30:00.000Z'],
+      // 01:00 -> 03:00, two hours are skipped
+      ['Antarctica/Troll', '0 30 1 * * *', '2026-03-29T03:05:00+02:00', '2026-03-29T01:30:00.000Z'],
+    ])(
+      'next() finds the rest of a skipped hour when starting after the DST gap - %s, %s, %s',
+      (tz, expression, currentDate, expected) => {
+        const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+
+        expect(interval.next().toISOString()).toEqual(expected);
+        expect(interval.includesDate(new Date(expected))).toBeTruthy();
+      },
+    );
+
+    test('next() does not move a skipped hour past the hour the clock landed on', () => {
+      const options = { tz: 'America/New_York', currentDate: '2026-03-08T03:30:00-04:00' };
+
+      const skipped = CronExpressionParser.parse('0 30 2 * * *', options);
+      expect(skipped.next().toISOString()).toEqual('2026-03-09T06:30:00.000Z');
+
+      const notSkipped = CronExpressionParser.parse('0 45 1 * * *', options);
+      expect(notSkipped.next().toISOString()).toEqual('2026-03-09T05:45:00.000Z');
+    });
+
+    test.each([
+      ['America/New_York', '0 */15 2 * * *', '2026-03-08T00:00:00-05:00'],
+      ['America/New_York', '0 */15 2-4 * * 0', '2026-03-08T00:00:00-05:00'],
+      ['America/Santiago', '0 */15 0 * * *', '2026-09-05T12:00:00-04:00'],
+      ['Antarctica/Troll', '0 */15 1,2 * * *', '2026-03-29T00:00:00Z'],
+    ])(
+      'parsing again on every run gives the same dates as one iterator across a DST gap - %s, %s',
+      (tz, expression, currentDate) => {
+        const dates = CronExpressionParser.parse(expression, { tz, currentDate }).take(10);
+
+        let previous = new Date(currentDate);
+        for (const date of dates) {
+          const next = CronExpressionParser.parse(expression, { tz, currentDate: previous }).next();
+          expect(next.toISOString()).toEqual(date.toISOString());
+          previous = next.toDate();
+        }
+      },
+    );
+
+    test('includesDate() accepts exactly the dates next() returns across a DST gap', () => {
+      const interval = CronExpressionParser.parse('0 */20 2,5 * * *', {
+        tz: 'America/New_York',
+        currentDate: '2026-03-08T00:00:00-05:00',
+        endDate: '2026-03-08T23:59:59-04:00',
+      });
+      const returned = [...interval].map((date) => date.toISOString());
+
+      const included: string[] = [];
+      for (let time = Date.parse('2026-03-08T05:00:00Z'); time < Date.parse('2026-03-09T04:00:00Z'); time += 60_000) {
+        if (interval.includesDate(new Date(time))) {
+          included.push(new Date(time).toISOString());
+        }
+      }
+
+      expect(included).toEqual(returned);
+      expect(included).toHaveLength(6);
+    });
+
     test('prev() rechecks startDate after skipping the later copy of repeated time', () => {
       const interval = CronExpressionParser.parse('59 59 2 * * *', {
         tz: 'Europe/Berlin',

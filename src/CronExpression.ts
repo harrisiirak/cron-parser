@@ -353,10 +353,17 @@ export class CronExpression {
     if (
       !second.values.includes(<SixtyRange>dt.getSeconds()) ||
       !minute.values.includes(<SixtyRange>dt.getMinutes()) ||
-      !hour.values.includes(<HourRange>dt.getHours()) ||
       !month.values.includes(<MonthRange>(dt.getMonth() + 1))
     ) {
       return false;
+    }
+
+    // An hour skipped by a DST change is moved to the hour the clock landed on
+    if (!hour.values.includes(<HourRange>dt.getHours())) {
+      const skippedHour = this.#checkDstTransition(dt) ? dt.getSkippedHour() : null;
+      if (skippedHour === null || !this.#matchSkippedHours(skippedHour, dt.getHours())) {
+        return false;
+      }
     }
 
     // Check day of month and day of week using the same logic as #findSchedule
@@ -430,6 +437,24 @@ export class CronExpression {
   }
 
   /**
+   * Determines if any hour skipped by a DST change is scheduled.
+   * The walk is modular because a gap can wrap midnight.
+   *
+   * @param {number} firstSkippedHour - The first hour that was skipped.
+   * @param {number} landingHour - The hour the clock landed on.
+   * @returns {boolean} - True if a skipped hour matches the cron expression; otherwise, false.
+   * @private
+   */
+  #matchSkippedHours(firstSkippedHour: number, landingHour: number): boolean {
+    for (let skipped = firstSkippedHour; skipped !== landingHour; skipped = (skipped + 1) % 24) {
+      if (CronExpression.#matchSchedule(skipped, this.#fields.hour.values)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Determines if the current hour matches the cron expression.
    *
    * @param {CronDate} currentDate - The current date object.
@@ -450,14 +475,13 @@ export class CronExpression {
     const isDstEnd = currentDate.dstEnd === currentHour;
 
     // DST start: accept the landing hour when a skipped hour was scheduled.
-    // The walk is modular because a gap can wrap midnight, and confined to the
-    // landing hour so it stops once the clock moves past the window.
-    if (currentDate.dstStart !== null && currentDate.dstStartLandingHour === currentHour) {
-      for (let skipped = currentDate.dstStart; skipped !== currentHour; skipped = (skipped + 1) % 24) {
-        if (CronExpression.#matchSchedule(skipped, hourValues)) {
-          return true;
-        }
-      }
+    // Confined to the landing hour so it stops once the clock moves past the window.
+    if (
+      currentDate.dstStart !== null &&
+      currentDate.dstStartLandingHour === currentHour &&
+      this.#matchSkippedHours(currentDate.dstStart, currentHour)
+    ) {
+      return true;
     }
 
     // DST end: avoid returning the repeated hour twice when searching forward.
@@ -539,6 +563,16 @@ export class CronExpression {
       if (!reverse) {
         currentDate.applyDateOperation(DateMathOp.Add, TimeUnit.Second, this.#fields.hour.values.length);
       }
+    }
+
+    // A search that starts right after a DST gap does not step over it, so look the skipped hours up.
+    // When the current hour is scheduled itself, they make no difference.
+    if (
+      !reverse &&
+      !CronExpression.#matchSchedule(currentDate.getHours(), this.#fields.hour.values) &&
+      this.#checkDstTransition(currentDate)
+    ) {
+      currentDate.recordDstStart();
     }
 
     let stepCount = 0;
