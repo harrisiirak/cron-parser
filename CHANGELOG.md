@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.11.0 - 2026-12-20
+
+### What's Changed
+* fix: do not loop in prev() when the previous day has a late-evening DST gap by @bardrop in https://github.com/harrisiirak/cron-parser/pull/485
+* docs: fix hashSeed example output in README by @imeerkhurram in https://github.com/harrisiirak/cron-parser/pull/497
+* fix: treat an empty hashSeed as a seed by @andrewstellman in https://github.com/harrisiirak/cron-parser/pull/500
+* fix: resolve a predefined expression with surrounding whitespace by @yuyongyan29-dev in https://github.com/harrisiirak/cron-parser/pull/494
+* fix: write Sunday once in stringify() when day of week has an L by @slaymed in https://github.com/harrisiirak/cron-parser/pull/496
+* fix(parser): dedupe Sunday alias for full-range hashed day-of-week step by @PStarH in https://github.com/harrisiirak/cron-parser/pull/491
+* feat: support LW (last weekday of month) in dayOfMonth by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/501
+
+### New Contributors
+* @bardrop made their first contribution in https://github.com/harrisiirak/cron-parser/pull/485
+* @imeerkhurram made their first contribution in https://github.com/harrisiirak/cron-parser/pull/497
+* @yuyongyan29-dev made their first contribution in https://github.com/harrisiirak/cron-parser/pull/494
+* @slaymed made their first contribution in https://github.com/harrisiirak/cron-parser/pull/496
+* @PStarH made their first contribution in https://github.com/harrisiirak/cron-parser/pull/491
+* @Blaxk-C137 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/501
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.10.7...v5.11.0
+
 ## v5.10.7 - 2026-11-25
 
 ### What's Changed

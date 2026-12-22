@@ -163,7 +163,7 @@ export class CronFieldCollection {
     // of week combine with OR), so the day of month need not be reachable.
     // With several months, the expression is valid if the smallest day of
     // month fits in at least one of them.
-    if (!dayOfMonth.hasLastChar && dayOfWeek.isWildcard) {
+    if (!dayOfMonth.hasLastChar && !dayOfMonth.hasLastWeekdayChar && dayOfWeek.isWildcard) {
       const longestMonth = Math.max(...month.values.map((value) => CronMonth.daysInMonth[value - 1]));
       if (!(parseInt(dayOfMonth.values[0] as string, 10) <= longestMonth)) {
         throw new Error('Invalid explicit day of month definition');
@@ -255,7 +255,7 @@ export class CronFieldCollection {
       // If the current item is 'L' or 'W', push the current FieldRange to the output and
       // create a new FieldRange with the current item as the start.
       // 'L' and 'W' characters are special cases that need to be handled separately.
-      if (item === 'L' || item === 'W') {
+      if (item === 'L' || item === 'W' || item === 'LW') {
         output.push(current);
         output.push({ start: item, count: 1 });
         current = undefined;
