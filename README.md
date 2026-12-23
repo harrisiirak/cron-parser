@@ -43,7 +43,6 @@ npm install cron-parser
 | `-`       | Range of values           | `1-5 * * * *` (every minute from 1 through 5)                          |
 | `/`       | Step values               | `*/5 * * * *` (every 5th minute)                                       |
 | `L`       | Last day of month/week    | `0 0 L * *` (midnight on last day of month)                            |
-| `LW`      | Last weekday of month     | `0 0 LW * *` (midnight on last Mon-Fri day of month)                   |
 | `#`       | Nth day of month          | `0 0 * * 1#1` (first Monday of month)                                  |
 | `H`       | Randomized value          | `H * * * *` (every n minute where n is randomly picked within [0, 59]) |
 
@@ -277,9 +276,6 @@ const mixedWeekdays = CronExpressionParser.parse('0 0 0 * * 1,3L');
 
 // Last day of every month
 const lastDay = CronExpressionParser.parse('0 0 L * *');
-
-// Last weekday (Monday to Friday) of every month
-const lastWeekday = CronExpressionParser.parse('0 0 LW * *');
 ```
 
 ### Using Iterator
@@ -384,7 +380,7 @@ const interval = CronExpressionParser.parse('H(0-10) * * * *');
 // The random offset is constrained to be less than the step value.
 const interval = CronExpressionParser.parse('H(0-29)/5 * * * *');
 
-// At every minute of the third <randomized> day-of-week of the month (e.g. the third Tuesday).
+// At every minute of the third <randomized> day of the month
 const interval = CronExpressionParser.parse('* * * * H#3');
 ```
 
@@ -414,12 +410,12 @@ const options = {
 
 const interval = CronExpressionParser.parse('H * * * H', options);
 
-console.log(interval.stringify()); // "23 * * * 0"
+console.log(interval.stringify()); // "12 * * * 4"
 
 const otherInterval = CronExpressionParser.parse('H * * * H', options);
 
 // Using the same seed will always return the same jitter
-console.log(otherInterval.stringify()); // "23 * * * 0"
+console.log(otherInterval.stringify()); // "12 * * * 4"
 ```
 
 ## Contributing
@@ -433,10 +429,6 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 - Reporting bugs and requesting features
 
 Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## Sponsoring
-
-To support the maintenance of cron-parser, sponsor it on [Ko-fi](https://ko-fi.com/harrisiirak) or [Patreon](https://www.patreon.com/harrisiirak).
 
 ## Security
 
