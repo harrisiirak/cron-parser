@@ -560,11 +560,11 @@ describe('CronDate', () => {
     });
 
     test('an unknown zone with a number is rejected', () => {
-      expect(() => new CronDate(0, 'Foo/Bar')).toThrow('CronDate: unhandled timestamp: 0');
+      expect(() => new CronDate(0, 'Foo/Bar')).toThrow('CronDate: invalid timezone: Foo/Bar');
     });
 
     test('an unknown zone with no date is rejected', () => {
-      expect(() => new CronDate(undefined, 'Foo/Bar')).toThrow('CronDate: unhandled timestamp: undefined');
+      expect(() => new CronDate(undefined, 'Foo/Bar')).toThrow('CronDate: invalid timezone: Foo/Bar');
     });
 
     test('NaN as the date means now', () => {
@@ -583,7 +583,7 @@ describe('CronDate', () => {
     });
 
     test('an empty zone with a number is rejected', () => {
-      expect(() => new CronDate(0, '')).toThrow('CronDate: unhandled timestamp: 0');
+      expect(() => new CronDate(0, '')).toThrow('CronDate: invalid timezone: ');
     });
 
     test('an empty zone on a copy keeps the source zone', () => {
