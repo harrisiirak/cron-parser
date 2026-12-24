@@ -7,12 +7,13 @@ import {
   CronDayOfWeek,
   CronField,
   SerializedCronField,
+  CronChars,
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
 import { CronDescriber } from './CronDescriber';
 
 export type FieldRange = {
-  start: number | string;
+  start: number | CronChars;
   count: number;
   end?: number;
   step?: number;
@@ -238,11 +239,11 @@ export class CronFieldCollection {
 
   /**
    * Returns a string representation of the cron fields.
-   * @param {(number | string)[]} input - The cron fields values
+   * @param {(number | CronChars)[]} input - The cron fields values
    * @static
    * @returns {FieldRange[]} - The compacted cron fields
    */
-  static compactField(input: (number | string)[]): FieldRange[] {
+  static compactField(input: (number | CronChars)[]): FieldRange[] {
     if (input.length === 0) {
       return [];
     }
@@ -262,21 +263,11 @@ export class CronFieldCollection {
       const prevItem = arr[i - 1] || current.start;
       const nextItem = arr[i + 1];
 
-      // String values ('L', 'W', 'LW' and last-weekday forms such as '5L') are
-      // special cases: flush the current FieldRange to the output and push the
-      // string as its own FieldRange. Before a last-weekday value, a two-value
-      // range is flushed as two single values, as a trailing pair is below, so
-      // [0, 1, '5L'] stringifies as '0,1,5L' rather than '0-1,5L'.
-      if (typeof item === 'string') {
-        if (current.count === 2 && item !== 'L' && item !== 'W' && item !== 'LW') {
-          output.push({ start: current.start, count: 1 });
-          output.push({
-            start: current.end ?? /* istanbul ignore next - a count of 2 always sets end */ prevItem,
-            count: 1,
-          });
-        } else {
-          output.push(current);
-        }
+      // If the current item is 'L' or 'W', push the current FieldRange to the output and
+      // create a new FieldRange with the current item as the start.
+      // 'L' and 'W' characters are special cases that need to be handled separately.
+      if (item === 'L' || item === 'W' || item === 'LW') {
+        output.push(current);
         output.push({ start: item, count: 1 });
         current = undefined;
         return;
