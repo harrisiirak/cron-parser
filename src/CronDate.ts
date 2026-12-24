@@ -439,9 +439,14 @@ export class CronDate {
    * Adds one day to the current CronDate.
    */
   addDay(): void {
-    const offsetMs = this.#getLocalTime().offset * MS_PER_MINUTE;
-    const shifted = this.#zone.toUtcTimestamp(this.#timestamp + offsetMs + MS_PER_DAY, offsetMs);
-    this.#setTimestamp(this.#startOf(shifted, TimeUnit.Day));
+    // Go to midnight first. A late evening time may not exist on the next day when DST starts, and would end up in the day after.
+    let offsetMs = this.#getLocalTime().offset * MS_PER_MINUTE;
+    const start = this.#startOf(this.#timestamp, TimeUnit.Day, offsetMs);
+    if (start !== this.#timestamp) {
+      offsetMs = this.#getOffsetMs(start);
+    }
+    const next = this.#zone.toUtcTimestamp(start + offsetMs + MS_PER_DAY, offsetMs);
+    this.#setTimestamp(this.#startOf(next, TimeUnit.Day));
   }
 
   /**
