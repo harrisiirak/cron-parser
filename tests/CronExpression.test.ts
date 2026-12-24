@@ -677,6 +677,34 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
+    test('stringify cron expression with extended day of week range (0,7)', () => {
+      const interval = CronExpressionParser.parse('* * * * *');
+
+      let str = CronExpression.fieldsToExpression(
+        new CronFieldCollection({
+          second: interval.fields.second,
+          minute: interval.fields.minute,
+          hour: interval.fields.hour,
+          month: interval.fields.month,
+          dayOfMonth: interval.fields.dayOfMonth,
+          dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6]),
+        }),
+      ).stringify();
+      expect(str).toEqual('* * * * 0-6');
+
+      str = CronExpression.fieldsToExpression(
+        new CronFieldCollection({
+          second: interval.fields.second,
+          minute: interval.fields.minute,
+          hour: interval.fields.hour,
+          month: interval.fields.month,
+          dayOfMonth: interval.fields.dayOfMonth,
+          dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6, 7]),
+        }),
+      ).stringify();
+      expect(str).toEqual('* * * * *');
+    });
+
     test('parsing a day of week with 7 and an L from its own rendered form keeps the schedule', () => {
       const options = { currentDate: new Date('2026-01-01T00:00:00Z'), tz: 'UTC' };
       const expression = CronExpressionParser.parse('0 0 * * 4-7,3L', options);
