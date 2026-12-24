@@ -56,7 +56,7 @@ export class CronStringifier {
     if (field instanceof CronDayOfWeek) {
       max = 6;
       // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
-      values = this.#fields.dayOfWeek.values.filter((value) => value !== 7);
+      values = field.values.filter((value) => value !== 7);
     }
     if (field instanceof CronDayOfMonth) {
       max =
