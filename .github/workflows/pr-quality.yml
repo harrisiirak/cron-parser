@@ -2,7 +2,7 @@ name: PR Quality Gates
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, v6]
 
 permissions:
   contents: read

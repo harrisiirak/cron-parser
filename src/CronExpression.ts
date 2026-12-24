@@ -341,6 +341,16 @@ export class CronExpression {
   }
 
   /**
+   * Describe in one English sentence when the cron expression runs, using a 24-hour clock.
+   * @returns {string} - The sentence, for example "At 04:05." for `5 4 * * *`.
+   * @memberof CronExpression
+   * @public
+   */
+  describe(): string {
+    return this.#fields.describe();
+  }
+
+  /**
    * Check if the cron expression includes the given date
    * @param {Date|CronDate} date
    * @returns {boolean}
@@ -401,7 +411,8 @@ export class CronExpression {
     // Calculate if the current date matches the day of month and day of week fields.
     const matchedDOM =
       CronExpression.#matchSchedule(currentDate.getDate(), this.#fields.dayOfMonth.values) ||
-      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth());
+      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth()) ||
+      (this.#fields.dayOfMonth.hasLastWeekdayChar && currentDate.isLastBusinessDayOfMonth());
     const nthDay = this.#fields.dayOfWeek.nthDay;
     const matchedDOW =
       (CronExpression.#matchSchedule(currentDate.getDay(), this.#fields.dayOfWeek.values) &&

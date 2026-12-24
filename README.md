@@ -43,6 +43,7 @@ npm install cron-parser
 | `-`       | Range of values           | `1-5 * * * *` (every minute from 1 through 5)                          |
 | `/`       | Step values               | `*/5 * * * *` (every 5th minute)                                       |
 | `L`       | Last day of month/week    | `0 0 L * *` (midnight on last day of month)                            |
+| `LW`      | Last weekday of month     | `0 0 LW * *` (midnight on last Mon-Fri day of month)                   |
 | `#`       | Nth day of month          | `0 0 * * 1#1` (first Monday of month)                                  |
 | `H`       | Randomized value          | `H * * * *` (every n minute where n is randomly picked within [0, 59]) |
 
@@ -51,9 +52,11 @@ npm install cron-parser
 | Expression  | Description                               | Equivalent      |
 | ----------- | ----------------------------------------- | --------------- |
 | `@yearly`   | Once a year at midnight of January 1      | `0 0 0 1 1 *`   |
+| `@annually` | Once a year at midnight of January 1      | `0 0 0 1 1 *`   |
 | `@monthly`  | Once a month at midnight of first day     | `0 0 0 1 * *`   |
 | `@weekly`   | Once a week at midnight on Sunday         | `0 0 0 * * 0`   |
 | `@daily`    | Once a day at midnight                    | `0 0 0 * * *`   |
+| `@midnight` | Once a day at midnight                    | `0 0 0 * * *`   |
 | `@hourly`   | Once an hour at the beginning of the hour | `0 0 * * * *`   |
 | `@minutely` | Once a minute                             | `0 * * * * *`   |
 | `@secondly` | Once a second                             | `* * * * * *`   |
@@ -274,6 +277,9 @@ const mixedWeekdays = CronExpressionParser.parse('0 0 0 * * 1,3L');
 
 // Last day of every month
 const lastDay = CronExpressionParser.parse('0 0 L * *');
+
+// Last weekday (Monday to Friday) of every month
+const lastWeekday = CronExpressionParser.parse('0 0 LW * *');
 ```
 
 ### Using Iterator
@@ -299,7 +305,7 @@ console.log(
 
 ### Timezone Support
 
-The library provides robust timezone support using Luxon, handling DST transitions correctly:
+The library provides robust timezone support, handling DST transitions correctly:
 
 ```typescript
 import { CronExpressionParser } from 'cron-parser';
@@ -348,6 +354,23 @@ console.log(modified2.stringify()); // "30 15 * * 1-5"
 
 The `CronFieldCollection.from` method accepts either CronField instances or raw values that would be valid for creating new CronField instances. This is particularly useful when you need to modify only specific fields while keeping others unchanged.
 
+### Describing an Expression
+
+`describe()` returns a sentence that says when an expression runs:
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+CronExpressionParser.parse('5 4 * * *').describe(); // "At 04:05."
+CronExpressionParser.parse('*/15 9-17 * * *').describe(); // "At every 15th minute past every hour from 9 through 17."
+CronExpressionParser.parse('0 22 * * 1-5').describe(); // "At 22:00 on every day-of-week from Monday through Friday."
+CronExpressionParser.parse('0 0 1 * 1').describe(); // "At 00:00 on day-of-month 1 or on Monday."
+```
+
+When both day of month and day of week are restricted, the expression runs on days that match either one, so the sentence joins them with "or" - unless one of them already covers every day, in which case no day is mentioned.
+
+The sentence is built from the parsed fields, so `H` shows the value it was given, and a collection made with `CronFieldCollection.from` can be described too. It is in English with a 24-hour clock, and does not mention the timezone.
+
 ### Hash support
 
 The library supports adding [jitter](https://en.wikipedia.org/wiki/Jitter) to the returned intervals using the `H` special character in a field. When `H` is specified instead of `*`, a random value is used (`H` is replaced by `23`, where 23 is picked randomly, within the valid range of the field).
@@ -378,7 +401,7 @@ const interval = CronExpressionParser.parse('H(0-10) * * * *');
 // The random offset is constrained to be less than the step value.
 const interval = CronExpressionParser.parse('H(0-29)/5 * * * *');
 
-// At every minute of the third <randomized> day of the month
+// At every minute of the third <randomized> day-of-week of the month (e.g. the third Tuesday).
 const interval = CronExpressionParser.parse('* * * * H#3');
 ```
 
@@ -408,12 +431,12 @@ const options = {
 
 const interval = CronExpressionParser.parse('H * * * H', options);
 
-console.log(interval.stringify()); // "12 * * * 4"
+console.log(interval.stringify()); // "23 * * * 0"
 
 const otherInterval = CronExpressionParser.parse('H * * * H', options);
 
 // Using the same seed will always return the same jitter
-console.log(otherInterval.stringify()); // "12 * * * 4"
+console.log(otherInterval.stringify()); // "23 * * * 0"
 ```
 
 ## Contributing
@@ -427,6 +450,10 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 - Reporting bugs and requesting features
 
 Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Sponsoring
+
+To support the maintenance of cron-parser, sponsor it on [Ko-fi](https://ko-fi.com/harrisiirak) or [Patreon](https://www.patreon.com/harrisiirak).
 
 ## Security
 

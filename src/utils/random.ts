@@ -37,6 +37,6 @@ function mulberry32(seed: number) {
  * @returns {PRNG} A random number generator correctly seeded
  */
 export function seededRandom(str?: string): PRNG {
-  const seed = str ? xfnv1a(str)() : Math.floor(Math.random() * 10_000_000_000);
+  const seed = typeof str === 'string' ? xfnv1a(str)() : Math.floor(Math.random() * 10_000_000_000);
   return mulberry32(seed);
 }

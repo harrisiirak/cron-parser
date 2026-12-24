@@ -1,0 +1,173 @@
+import { DateParser } from '../src/DateParser';
+import { TimeZone } from '../src/TimeZone';
+
+/** The UTC timestamp a date string stands for, as DateParser resolves it, or null. */
+const parseDate = (text: string, displayZone: TimeZone): number | null =>
+  DateParser.parse(text, displayZone)?.timestamp ?? null;
+
+const utc = TimeZone.from('UTC')!;
+const tallinn = TimeZone.from('Europe/Tallinn')!;
+const newYork = TimeZone.from('America/New_York')!;
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+test('a zone named in an ISO string wins over its offset', () => {
+  expect(parseDate('2024-01-01T12:00+05:00[Europe/Tallinn]', utc)).toBe(Date.UTC(2024, 0, 1, 10));
+});
+
+test('an ISO week date resolves to its calendar date', () => {
+  expect(parseDate('2024-W10-7', utc)).toBe(Date.UTC(2024, 2, 10));
+});
+
+test('an ISO ordinal date resolves to its calendar date', () => {
+  expect(parseDate('2024-070', utc)).toBe(Date.UTC(2024, 2, 10));
+});
+
+test('an SQL string can name its zone', () => {
+  expect(parseDate('2024-03-10 12:00:00 Europe/Tallinn', utc)).toBe(Date.UTC(2024, 2, 10, 10));
+});
+
+test('a system alias inside an ISO string is rejected', () => {
+  expect(parseDate('2024-03-10T12:00[local]', utc)).toBeNull();
+});
+
+test('the fixed format ignores letter case', () => {
+  expect(parseDate('sun, 10 mar 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+});
+
+test('the fixed format accepts localized weekday and month names for the host locale', () => {
+  const original = Intl.DateTimeFormat.prototype.resolvedOptions;
+  jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+    return { ...original.call(this), locale: 'de-DE' };
+  });
+
+  expect(parseDate('So, 10 Mär 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+  expect(parseDate('Do, 10 Okt 2024 12:00:00', utc)).toBe(Date.UTC(2024, 9, 10, 12));
+  expect(parseDate('Sun, 10 Mar 2024 12:00:00', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+  expect(parseDate('Mo, 10 Mär 2024 12:00:00', utc)).toBeNull();
+  expect(parseDate('Foo, 10 Bar 2024 12:00:00', utc)).toBeNull();
+});
+
+test('a two-digit year up to 60 is in the 2000s', () => {
+  expect(parseDate('Saturday, 06-Nov-60 08:49:37 GMT', utc)).toBe(Date.UTC(2060, 10, 6, 8, 49, 37));
+});
+
+test('a two-digit year above 60 is in the 1900s', () => {
+  expect(parseDate('Monday, 06-Nov-61 08:49:37 GMT', utc)).toBe(Date.UTC(1961, 10, 6, 8, 49, 37));
+});
+
+test('a repeated time parsed in summer takes the summer offset', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2024-07-01T00:00:00Z'));
+  expect(parseDate('2024-11-03T01:30', newYork)).toBe(Date.UTC(2024, 10, 3, 5, 30));
+});
+
+test('a repeated time parsed in winter takes the winter offset', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2024-01-01T00:00:00Z'));
+  expect(parseDate('2024-11-03T01:30', newYork)).toBe(Date.UTC(2024, 10, 3, 6, 30));
+});
+
+test('a day that does not exist in its month is rejected', () => {
+  expect(parseDate('2024-02-31', utc)).toBeNull();
+});
+
+test('hour 24 at zero minutes is midnight at the end of the day', () => {
+  expect(parseDate('2024-03-10T24:00', utc)).toBe(Date.UTC(2024, 2, 11));
+});
+
+test('hour 24 with minutes is rejected', () => {
+  expect(parseDate('2024-03-10T24:01', utc)).toBeNull();
+});
+
+test('offset minutes above 59 are taken as written', () => {
+  expect(parseDate('2024-03-10T12:00+01:99', utc)).toBe(Date.UTC(2024, 2, 10, 9, 21));
+});
+
+test('a weekday name that does not match the date is rejected', () => {
+  expect(parseDate('Mon, 10 Mar 2024 12:00:00', utc)).toBeNull();
+});
+
+test('a weekday name is compared after hour 24 rolls the date over', () => {
+  expect(parseDate('Sat, 31 Mar 2023 24:00:00 +0000', utc)).toBe(Date.UTC(2023, 3, 1));
+});
+
+test('an ISO week date is not checked against its weekday again', () => {
+  expect(parseDate('2024-W10-7T24:00', utc)).toBe(Date.UTC(2024, 2, 11));
+});
+
+test('an RFC 2822 obsolete zone abbreviation gives its fixed offset', () => {
+  expect(parseDate('Sun, 10 Mar 2024 12:00:00 EST', utc)).toBe(Date.UTC(2024, 2, 10, 17));
+});
+
+test('an RFC 2822 military zone letter gives a zero offset', () => {
+  expect(parseDate('Sun, 10 Mar 2024 12:00:00 Z', utc)).toBe(Date.UTC(2024, 2, 10, 12));
+});
+
+test('the RFC 2822 UT abbreviation is not accepted', () => {
+  expect(parseDate('Sun, 10 Mar 2024 12:00:00 UT', utc)).toBeNull();
+});
+
+test('an RFC 2822 date without a weekday name is accepted', () => {
+  expect(parseDate('10 Mar 2024 12:00:00 +0200', utc)).toBe(Date.UTC(2024, 2, 10, 10));
+});
+
+test('a negative offset subtracts its minutes too', () => {
+  expect(parseDate('2024-03-10T12:00-05:30', utc)).toBe(Date.UTC(2024, 2, 10, 17, 30));
+});
+
+test('an offset of hours alone is whole hours', () => {
+  expect(parseDate('2024-03-10T12:00+02', utc)).toBe(Date.UTC(2024, 2, 10, 10));
+});
+
+test('a fraction of a second is milliseconds', () => {
+  expect(parseDate('2024-03-10T12:00:00.5', utc)).toBe(Date.UTC(2024, 2, 10, 12, 0, 0, 500));
+});
+
+test('an ISO year alone is January the first', () => {
+  expect(parseDate('2024', utc)).toBe(Date.UTC(2024, 0, 1));
+});
+
+test('an ISO ordinal date past the end of a common year is rejected', () => {
+  expect(parseDate('2023-366', utc)).toBeNull();
+});
+
+test('an ISO week number past the last week of its year is rejected', () => {
+  expect(parseDate('2024-W53-1', utc)).toBeNull();
+});
+
+test('a year with 53 ISO weeks has a week 53', () => {
+  expect(parseDate('2026-W53-1', utc)).toBe(Date.UTC(2026, 11, 28));
+});
+
+test('an ISO week date without a weekday is its Monday', () => {
+  expect(parseDate('2024-W10', utc)).toBe(Date.UTC(2024, 2, 4));
+});
+
+test('a week date with week 0 and no weekday reads as today at midnight', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T08:00:00Z'));
+  expect(parseDate('0000-W00', utc)).toBe(Date.UTC(2026, 11, 20));
+});
+
+test('an SQL time with a zone name and no date is today in that zone', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  expect(parseDate('12:00:00 Europe/Tallinn', utc)).toBe(Date.UTC(2026, 11, 21, 10));
+});
+
+test('a time with no date is today in the display zone', () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  expect(parseDate('12:00:00', tallinn)).toBe(Date.UTC(2026, 11, 21, 10));
+});
+
+test('a four-digit year below 100 is that year', () => {
+  expect(parseDate('0050-03-10T12:00', utc)).toBe(new Date('0050-03-10T12:00:00Z').getTime());
+});
+
+test('a timestamp past the range of Date is rejected', () => {
+  expect(parseDate('+275760-09-13T12', utc)).toBeNull();
+});
+
+test('the last timestamp of Date is accepted', () => {
+  expect(parseDate('+275760-09-13', utc)).toBe(8.64e15);
+});
