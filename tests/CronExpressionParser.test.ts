@@ -350,6 +350,21 @@ describe('CronExpressionParser', () => {
       }
     });
 
+    test.each(['1#1.5', 'MON#0x2', 'MON#2e0', 'MON#+2', 'MON#2.0'])(
+      'rejects occurrence numbers with non-digit characters - %s',
+      (value) => {
+        expect(() => CronExpressionParser.parse(`0 0 0 ? * ${value}`)).toThrow(
+          'Constraint error, invalid dayOfWeek occurrence number (#)',
+        );
+      },
+    );
+
+    test('accepts a leading zero in the occurrence number', () => {
+      const interval = CronExpressionParser.parse('0 0 0 ? * 1#02', { currentDate: '2026-01-01T00:00:00Z', tz: 'UTC' });
+      expect(interval.fields.dayOfWeek.nthDay).toBe(2);
+      expect(interval.next().toISOString()).toBe('2026-01-12T00:00:00.000Z');
+    });
+
     test('both dayOfMonth and dayOfWeek used together in strict mode', () => {
       const expression = '0 0 12 1-31 * 1';
       expect(() => CronExpressionParser.parse(expression, { strict: true })).toThrow();
