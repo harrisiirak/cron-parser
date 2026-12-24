@@ -93,6 +93,74 @@ describe('CronStringifier', () => {
     expect(new CronStringifier(fields).stringify(true)).toBe('30 5 4 * * *');
   });
 
+  test('question marks in the minute, hour and day of week are kept', () => {
+    expect(stringify('? ? * * ?')).toBe('? ? * * ?');
+  });
+
+  test('a question mark day of week is kept next to a set day of month', () => {
+    expect(stringify('0 0 16 * ?')).toBe('0 0 16 * ?');
+  });
+
+  test('a wildcard day of month stays a wildcard for a single month', () => {
+    expect(stringify('* * * 4 *')).toBe('* * * 4 *');
+  });
+
+  test('a wildcard day of month stays a wildcard for several months', () => {
+    expect(stringify('* * * 4-6 *')).toBe('* * * 4-6 *');
+  });
+
+  test('a day of month range is kept for a single month', () => {
+    expect(stringify('* * 1-25 4 *')).toBe('* * 1-25 4 *');
+  });
+
+  test('a wildcard day of week stays a wildcard when the day of month is set', () => {
+    expect(stringify('0 0 16 * *')).toBe('0 0 16 * *');
+  });
+
+  test('a wildcard day of month stays a wildcard when the day of week is set', () => {
+    expect(stringify('0 0 * * 5')).toBe('0 0 * * 5');
+  });
+
+  test('a day of week range over the whole week stays a range', () => {
+    expect(stringify('0 0 16 * 0-6')).toBe('0 0 16 * 0-6');
+  });
+
+  test('a day of week range from 0 to 7 is written as 0 to 6', () => {
+    expect(stringify('0 0 16 * 0-7')).toBe('0 0 16 * 0-6');
+  });
+
+  test('a step of 1 over the day of week is written as a range', () => {
+    expect(stringify('0 0 16 * */1')).toBe('0 0 16 * 0-6');
+  });
+
+  test('Sunday is written once for a range ending in 7 next to a last weekday', () => {
+    expect(stringify('0 0 * * 4-7,3L')).toBe('0 0 * * 0,4-6,3L');
+  });
+
+  test('Sunday is written once for a step reaching 7 next to a last weekday', () => {
+    expect(stringify('0 0 * * 1/3,3L')).toBe('0 0 * * 0,1,4,3L');
+  });
+
+  test('Sunday is written once for a step of 7 next to a last weekday', () => {
+    expect(stringify('0 0 * * */7,5L')).toBe('0 0 * * 0,5L');
+  });
+
+  test('Sunday is written once next to the last Sunday', () => {
+    expect(stringify('0 0 * * 6-7,7L')).toBe('0 0 * * 0,6,7L');
+  });
+
+  test('every day of the week built by hand without 7 stays a range', () => {
+    const { fields } = CronExpressionParser.parse('* * * * *');
+    const collection = CronFieldCollection.from(fields, { dayOfWeek: [0, 1, 2, 3, 4, 5, 6] });
+    expect(new CronStringifier(collection).stringify()).toBe('* * * * 0-6');
+  });
+
+  test('every day of the week built by hand with both 0 and 7 is written as a wildcard', () => {
+    const { fields } = CronExpressionParser.parse('* * * * *');
+    const collection = CronFieldCollection.from(fields, { dayOfWeek: [0, 1, 2, 3, 4, 5, 6, 7] });
+    expect(new CronStringifier(collection).stringify()).toBe('* * * * *');
+  });
+
   test('days of another month are measured against the month of the collection', () => {
     const february = CronExpressionParser.parse('0 0 * 2 *').fields;
     const march = CronExpressionParser.parse('0 0 * 3 *').fields;
