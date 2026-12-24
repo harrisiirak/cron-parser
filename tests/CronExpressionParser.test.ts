@@ -643,6 +643,13 @@ describe('CronExpressionParser', () => {
     expect(next.getFullYear()).toEqual(date.getFullYear());
   });
 
+  test('@midnight is resolved like @daily', () => {
+    const options = { currentDate: new Date('2026-01-01T12:00:00Z'), tz: 'UTC' };
+    const expression = CronExpressionParser.parse('@midnight', options);
+    expect(expression.stringify(true)).toEqual('0 0 0 * * *');
+    expect(expression.next().toISOString()).toEqual('2026-01-02T00:00:00.000Z');
+  });
+
   test('limited with start and end date in forward direction', () => {
     const options = <CronExpressionOptions>{
       currentDate: new CronDate('Wed, 26 Dec 2012 14:38:53'),
