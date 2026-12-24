@@ -55,14 +55,18 @@ export class CronDate {
       this.#date.isValid || (this.#date = DateTime.fromHTTP(timestamp, dateOpts));
     }
 
-    // Check for valid DateTime and throw an error if not valid.
-    if (!this.#date.isValid) {
-      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
-    }
-
     // Set the timezone if it is provided and different from the current zone.
     if (tz && tz !== this.#date.zoneName) {
       this.#date = this.#date.setZone(tz);
+    }
+
+    // Check for valid DateTime and throw an error if not valid.
+    // This has to follow setZone, because an unknown timezone makes a valid date invalid.
+    if (!this.#date.isValid) {
+      if (this.#date.invalidReason === 'unsupported zone') {
+        throw new Error(`CronDate: invalid timezone: ${tz}`);
+      }
+      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
   }
 
