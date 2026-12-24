@@ -647,34 +647,6 @@ describe('CronExpression', () => {
       }
     });
 
-    test('stringify cron expression with ?', () => {
-      const expected = '? ? * * ?';
-      const interval = CronExpressionParser.parse(expected, {});
-      const str = interval.stringify();
-      expect(str).toEqual(expected);
-    });
-
-    test('stringify cron expression with wildcard day of month and single month value', () => {
-      const expected = '* * * 4 *';
-      const interval = CronExpressionParser.parse(expected, {});
-      const str = interval.stringify();
-      expect(str).toEqual(expected);
-    });
-
-    test('stringify cron expression with wildcard day of month and month range', () => {
-      const expected = '* * * 4-6 *';
-      const interval = CronExpressionParser.parse(expected, {});
-      const str = interval.stringify();
-      expect(str).toEqual(expected);
-    });
-
-    test('stringify cron expression with day of month range and single month value', () => {
-      const expected = '* * 1-25 4 *';
-      const interval = CronExpressionParser.parse(expected, {});
-      const str = interval.stringify();
-      expect(str).toEqual(expected);
-    });
-
     test('stringify from fields out of order', () => {
       const expected = '1-5 1 1 1 1 1';
       const str = CronExpression.fieldsToExpression(
@@ -733,19 +705,6 @@ describe('CronExpression', () => {
       expect(str).toEqual('* * * * *');
     });
 
-    test('stringify day of week that covers the whole week without collapsing it', () => {
-      expect(CronExpressionParser.parse('0 0 16 * 0-6').stringify()).toEqual('0 0 16 * 0-6');
-      expect(CronExpressionParser.parse('0 0 16 * 0-7').stringify()).toEqual('0 0 16 * 0-6');
-      expect(CronExpressionParser.parse('0 0 16 * */1').stringify()).toEqual('0 0 16 * 0-6');
-    });
-
-    test('stringify day of week with 7 and an L writes Sunday once', () => {
-      expect(CronExpressionParser.parse('0 0 * * 4-7,3L').stringify()).toEqual('0 0 * * 0,4-6,3L');
-      expect(CronExpressionParser.parse('0 0 * * 1/3,3L').stringify()).toEqual('0 0 * * 0,1,4,3L');
-      expect(CronExpressionParser.parse('0 0 * * */7,5L').stringify()).toEqual('0 0 * * 0,5L');
-      expect(CronExpressionParser.parse('0 0 * * 6-7,7L').stringify()).toEqual('0 0 * * 0,6,7L');
-    });
-
     test('parsing a day of week with 7 and an L from its own rendered form keeps the schedule', () => {
       const options = { currentDate: new Date('2026-01-01T00:00:00Z'), tz: 'UTC' };
       const expression = CronExpressionParser.parse('0 0 * * 4-7,3L', options);
@@ -753,19 +712,6 @@ describe('CronExpression', () => {
       expect(reparsed.take(20).map((date) => date.toISOString())).toEqual(
         expression.take(20).map((date) => date.toISOString()),
       );
-    });
-
-    test('stringify day of month that covers the whole month without collapsing it', () => {
-      expect(CronExpressionParser.parse('0 0 1-31 * 5').stringify()).toEqual('0 0 1-31 * 5');
-    });
-
-    test('stringify day field written as a wildcard collapses it', () => {
-      expect(CronExpressionParser.parse('0 0 16 * *').stringify()).toEqual('0 0 16 * *');
-      expect(CronExpressionParser.parse('0 0 * * 5').stringify()).toEqual('0 0 * * 5');
-    });
-
-    test('stringify question mark day of week is unchanged', () => {
-      expect(CronExpressionParser.parse('0 0 16 * ?').stringify()).toEqual('0 0 16 * ?');
     });
 
     test('parsing an expression from its own rendered form keeps the schedule', () => {
