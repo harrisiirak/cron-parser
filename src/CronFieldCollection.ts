@@ -236,18 +236,21 @@ export class CronFieldCollection {
 
   /**
    * Groups sorted field values into evenly stepped ranges.
+   *
    * @param {(number | CronChars)[]} input - The cron fields values
    * @static
-   * @returns {FieldRange[]} - The compacted cron fields
+   * @returns {FieldRange[]} The compacted cron fields
    */
   static compactField(input: (number | CronChars)[]): FieldRange[] {
     return FieldRangeCompactor.compact(input);
   }
 
   /**
-   * Returns a string representation of the cron fields.
+   * Returns a string representation of one cron field. A day of month is measured against the months of this
+   * set of fields.
+   *
    * @param {CronField} field - The cron field to stringify
-   * @returns {string} - The stringified cron field
+   * @returns {string} The stringified cron field
    */
   stringifyField(field: CronField): string {
     return new CronStringifier(this).stringifyField(field);

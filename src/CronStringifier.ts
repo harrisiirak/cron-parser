@@ -86,7 +86,7 @@ export class CronStringifier {
    * is not written here.
    *
    * @param {CronField} field - The cron field to stringify.
-   * @param {FieldRange} range - The range to handle, with numeric bounds.
+   * @param {FieldRange} range - The only range of the field.
    * @param {number} max - The maximum value for the field.
    * @returns {string | null} The stringified range, or null if it cannot be stringified.
    * @private
@@ -110,8 +110,8 @@ export class CronStringifier {
   }
 
   /**
-   * Writes a range of several values as `start-end`, as `start-end/step`, or as a list of its values when the
-   * step fills the range.
+   * Writes a range of several values as `start-end`, as `start-end/step`, or as a list of its values when it
+   * starts above 0 but below its step.
    *
    * @param {FieldRange} range - The range to handle, with numeric bounds.
    * @returns {string} The stringified range.
