@@ -426,8 +426,7 @@ export class CronFieldCollection {
    * @returns {string} The formatted cron string
    */
   stringify(includeSeconds?: boolean): string {
-    const seconds = this.#second.values;
-    const include = includeSeconds ?? (this.#second.rawValue !== '' || !(seconds.length === 1 && seconds[0] === 0));
+    const include = includeSeconds ?? this.#second.isExplicit;
     const arr = [];
     if (include) {
       arr.push(this.stringifyField(this.#second)); // second

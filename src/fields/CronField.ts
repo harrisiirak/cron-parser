@@ -173,18 +173,6 @@ export abstract class CronField {
   }
 
   /**
-   * Returns the raw value this field was parsed from. Only the seconds
-   * field defaults to an empty string (when the input had no seconds
-   * field, as in a five-field expression or an @ alias); the other
-   * fields default to '*'. A field built by hand without a raw value
-   * also returns an empty string.
-   * @returns {string}
-   */
-  get rawValue(): string {
-    return this.options.rawValue;
-  }
-
-  /**
    * Returns an array of allowed values for this field.
    * @returns {CronFieldType}
    */
