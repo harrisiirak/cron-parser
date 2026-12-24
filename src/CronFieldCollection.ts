@@ -11,6 +11,7 @@ import {
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
 import { CronDescriber } from './CronDescriber';
+import { CronStringifier } from './CronStringifier';
 import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor';
 
 export type { FieldRange } from './FieldRangeCompactor';
@@ -244,107 +245,12 @@ export class CronFieldCollection {
   }
 
   /**
-   * Handles a single range.
-   * @param {CronField} field - The cron field to stringify
-   * @param {FieldRange} range {start: number, end: number, step: number, count: number} The range to handle.
-   * @param {number} max The maximum value for the field.
-   * @returns {string | null} The stringified range or null if it cannot be stringified.
-   * @private
-   */
-  static #handleSingleRange(field: CronField, range: FieldRange, max: number): string | null {
-    const step = range.step;
-    if (!step) {
-      return null;
-    }
-    if (step === 1 && range.start === field.min && range.end && range.end >= max) {
-      const isDayField = field instanceof CronDayOfMonth || field instanceof CronDayOfWeek;
-      if (isDayField && !field.isWildcard) {
-        return null;
-      }
-      return field.hasQuestionMarkChar ? '?' : '*';
-    }
-    if (step !== 1 && range.start === field.min && range.end && range.end >= max - step + 1) {
-      return `*/${step}`;
-    }
-    return null;
-  }
-
-  /**
-   * Handles multiple ranges.
-   * @param {FieldRange} range {start: number, end: number, step: number, count: number} The range to handle.
-   * @returns {string} The stringified range.
-   * @private
-   */
-  static #handleMultipleRanges(range: FieldRange): string {
-    const step = range.step;
-    if (step === 1) {
-      return `${range.start}-${range.end}`;
-    }
-
-    const multiplier = range.start === 0 ? range.count - 1 : range.count;
-    /* istanbul ignore if */
-    if (!step) {
-      throw new Error('Unexpected range step');
-    }
-    /* istanbul ignore if */
-    if (!range.end) {
-      throw new Error('Unexpected range end');
-    }
-    if (step * multiplier > range.end) {
-      const mapFn = (_: number, index: number) => {
-        /* istanbul ignore if */
-        if (typeof range.start !== 'number') {
-          throw new Error('Unexpected range start');
-        }
-        return index % step === 0 ? range.start + index : null;
-      };
-      /* istanbul ignore if */
-      if (typeof range.start !== 'number') {
-        throw new Error('Unexpected range start');
-      }
-      const seed = { length: range.end - range.start + 1 };
-      return Array.from(seed, mapFn)
-        .filter((value) => value !== null)
-        .join(',');
-    }
-
-    return `${range.start}-${range.end}/${step}`;
-  }
-
-  /**
    * Returns a string representation of the cron fields.
    * @param {CronField} field - The cron field to stringify
-   * @static
    * @returns {string} - The stringified cron field
    */
   stringifyField(field: CronField): string {
-    let max = field.max;
-    let values = field.values;
-    if (field instanceof CronDayOfWeek) {
-      max = 6;
-      // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
-      values = this.#dayOfWeek.values.filter((value) => value !== 7);
-    }
-    if (field instanceof CronDayOfMonth) {
-      max = this.#month.values.length === 1 ? CronMonth.daysInMonth[this.#month.values[0] - 1] : field.max;
-    }
-
-    const ranges = CronFieldCollection.compactField(values);
-    if (ranges.length === 1) {
-      const singleRangeResult = CronFieldCollection.#handleSingleRange(field, ranges[0], max);
-      if (singleRangeResult) {
-        return singleRangeResult;
-      }
-    }
-    return ranges
-      .map((range) => {
-        const value = range.count === 1 ? range.start.toString() : CronFieldCollection.#handleMultipleRanges(range);
-        if (field instanceof CronDayOfWeek && field.nthDay > 0) {
-          return `${value}#${field.nthDay}`;
-        }
-        return value;
-      })
-      .join(',');
+    return new CronStringifier(this).stringifyField(field);
   }
 
   /**
@@ -357,20 +263,7 @@ export class CronFieldCollection {
    * @returns {string} The formatted cron string
    */
   stringify(includeSeconds?: boolean): string {
-    const include = includeSeconds ?? this.#second.isExplicit;
-    const arr = [];
-    if (include) {
-      arr.push(this.stringifyField(this.#second)); // second
-    }
-
-    arr.push(
-      this.stringifyField(this.#minute), // minute
-      this.stringifyField(this.#hour), // hour
-      this.stringifyField(this.#dayOfMonth), // dayOfMonth
-      this.stringifyField(this.#month), // month
-      this.stringifyField(this.#dayOfWeek), // dayOfWeek
-    );
-    return arr.join(' ');
+    return new CronStringifier(this).stringify(includeSeconds);
   }
 
   /**
