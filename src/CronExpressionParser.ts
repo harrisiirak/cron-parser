@@ -107,11 +107,6 @@ export class CronExpressionParser {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
 
-    // The fields are read from the trimmed expression, so look up a predefined one the same way
-    const trimmed = expression?.trim();
-    if (trimmed && Object.hasOwn(PredefinedExpressions, trimmed)) {
-      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
-    }
     const rawFields = CronExpressionParser.#getRawFields(expression, strict);
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
     const isWildcard = (value: string) => value === '*' || value === '?';
@@ -165,14 +160,14 @@ export class CronExpressionParser {
     ) as DayOfWeekRange[];
 
     const fields = new CronFieldCollection({
-      second: new CronSecond(second, { rawValue: rawFields.second }),
+      second: new CronSecond(second, { rawValue: rawFields.hasSecondsField ? rawFields.second : '' }),
       minute: new CronMinute(minute, { rawValue: rawFields.minute }),
       hour: new CronHour(hour, { rawValue: rawFields.hour }),
       dayOfMonth: CronDayOfMonth.fromMonth(month, dayOfMonth, { rawValue: rawFields.dayOfMonth }),
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
-    return new CronExpression(fields, { ...options, expression });
+    return new CronExpression(fields, { ...options, expression: rawFields.expression });
   }
 
   /**
@@ -182,7 +177,16 @@ export class CronExpressionParser {
    * @private
    * @returns {RawCronFields} The raw fields.
    */
-  static #getRawFields(expression: string, strict: boolean): RawCronFields {
+  static #getRawFields(
+    expression: string,
+    strict: boolean,
+  ): RawCronFields & { hasSecondsField: boolean; expression: string } {
+    // The fields are read from the trimmed expression, so look up a predefined one the same way
+    const trimmed = expression?.trim();
+    const isPredefined = !!trimmed && Object.hasOwn(PredefinedExpressions, trimmed);
+    if (isPredefined) {
+      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
+    }
     if (strict && !expression.length) {
       throw new Error('Invalid cron expression');
     }
@@ -197,12 +201,15 @@ export class CronExpressionParser {
     if (atoms.length > 6) {
       throw new Error('Invalid cron expression, too many fields');
     }
+    // Seconds count as given only when the input itself had six fields:
+    // not for the empty-expression default and not for @ aliases.
+    const hasSecondsField = !!trimmed && !isPredefined && atoms.length === 6;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
     }
     const [second, minute, hour, dayOfMonth, month, dayOfWeek] = atoms;
-    return { second, minute, hour, dayOfMonth, month, dayOfWeek };
+    return { second, minute, hour, dayOfMonth, month, dayOfWeek, hasSecondsField, expression };
   }
 
   /**
