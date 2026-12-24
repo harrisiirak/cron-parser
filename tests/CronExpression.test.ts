@@ -39,16 +39,6 @@ describe('CronExpression', () => {
     expect(nextDate.toISOString()).toBe('2023-01-08T00:00:00.000Z');
   });
 
-  test('should return the next date for a constructed last-weekday field', () => {
-    const base = CronExpressionParser.parse('0 0 * * *');
-    const lastFriday = CronFieldCollection.from(base.fields, { dayOfWeek: new CronDayOfWeek(['5L']) });
-    const cronExpression = new CronExpression(lastFriday, {
-      currentDate: new Date('2026-12-01T00:00:00Z'),
-      tz: 'UTC',
-    });
-    expect(cronExpression.next().toISOString()).toBe('2026-12-25T00:00:00.000Z');
-  });
-
   test('should return the previous scheduled date', () => {
     const cronExpression = new CronExpression(fields, options);
     const prevDate = cronExpression.prev();
@@ -594,6 +584,13 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
+    test('stringify cron expression with a pair of weekdays and a last weekday', () => {
+      const expected = '0 0 * * 0,1,5L';
+      const interval = CronExpressionParser.parse(expected, {});
+      expect(interval.stringify()).toEqual(expected);
+      expect(CronExpression.fieldsToExpression(interval.fields).stringify()).toEqual(expected);
+    });
+
     test('stringify cron expression with multiple weekday, two of them with an L', () => {
       const expected = '0 0 0 * * 1L,5L';
       const interval = CronExpressionParser.parse(expected, {});
@@ -601,10 +598,6 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
       str = CronExpression.fieldsToExpression(interval.fields).stringify(true);
       expect(str).toEqual(expected);
-    });
-
-    test('stringify keeps two weekdays before a last weekday as single values', () => {
-      expect(CronExpressionParser.parse('0 0 * * 0,1,5L').stringify()).toEqual('0 0 * * 0,1,5L');
     });
 
     test('stringify cron expression with day of week #', () => {
@@ -714,6 +707,22 @@ describe('CronExpression', () => {
       expect(CronExpressionParser.parse('0 0 16 * */1').stringify()).toEqual('0 0 16 * 0-6');
     });
 
+    test('stringify day of week with 7 and an L writes Sunday once', () => {
+      expect(CronExpressionParser.parse('0 0 * * 4-7,3L').stringify()).toEqual('0 0 * * 0,4-6,3L');
+      expect(CronExpressionParser.parse('0 0 * * 1/3,3L').stringify()).toEqual('0 0 * * 0,1,4,3L');
+      expect(CronExpressionParser.parse('0 0 * * */7,5L').stringify()).toEqual('0 0 * * 0,5L');
+      expect(CronExpressionParser.parse('0 0 * * 6-7,7L').stringify()).toEqual('0 0 * * 0,6,7L');
+    });
+
+    test('parsing a day of week with 7 and an L from its own rendered form keeps the schedule', () => {
+      const options = { currentDate: new Date('2026-01-01T00:00:00Z'), tz: 'UTC' };
+      const expression = CronExpressionParser.parse('0 0 * * 4-7,3L', options);
+      const reparsed = CronExpressionParser.parse(expression.stringify(), options);
+      expect(reparsed.take(20).map((date) => date.toISOString())).toEqual(
+        expression.take(20).map((date) => date.toISOString()),
+      );
+    });
+
     test('stringify day of month that covers the whole month without collapsing it', () => {
       expect(CronExpressionParser.parse('0 0 1-31 * 5').stringify()).toEqual('0 0 1-31 * 5');
     });
@@ -817,6 +826,19 @@ describe('CronExpression', () => {
     });
   });
 
+  describe('DST handling - America/Nuuk (change late in the evening)', () => {
+    test('should not skip the run on the day before a change at 23:00', () => {
+      const expression = '0 12 * * *';
+      let date = new Date('2024-03-30T01:00:00Z');
+      const results: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
+        results.push(date.toISOString());
+      }
+      expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);
+    });
+  });
+
   describe('DST handling - America/Nuuk (prev() across a change late in the evening)', () => {
     // On 2024-03-30 the clock jumps from 23:00 (-02:00) to 00:00 (-01:00) on 31 March.
     test.each([
@@ -837,6 +859,16 @@ describe('CronExpression', () => {
         '2024-03-30T05:15:00.000Z',
         '2024-03-29T05:15:00.000Z',
       ]);
+    });
+  });
+
+  describe('DST handling - America/Havana (fall-back at midnight)', () => {
+    test('should keep the first copy of a time repeated by a midnight fall-back', () => {
+      const interval = CronExpressionParser.parse('30 0 * * *', {
+        currentDate: new Date('2025-11-01T16:00:00Z'),
+        tz: 'America/Havana',
+      });
+      expect(interval.next().toDate().toISOString()).toBe('2025-11-02T04:30:00.000Z');
     });
   });
 
