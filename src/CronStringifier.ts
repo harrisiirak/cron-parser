@@ -118,38 +118,17 @@ export class CronStringifier {
    * @private
    */
   static #stringifyRange(range: FieldRange): string {
-    const step = range.step;
+    // compact() always sets these on a range of several values
+    const { start, count, end, step } = range as Required<FieldRange> & { start: number };
     if (step === 1) {
-      return `${range.start}-${range.end}`;
+      return `${start}-${end}`;
     }
 
-    const multiplier = range.start === 0 ? range.count - 1 : range.count;
-    /* istanbul ignore if */
-    if (!step) {
-      throw new Error('Unexpected range step');
-    }
-    /* istanbul ignore if */
-    if (!range.end) {
-      throw new Error('Unexpected range end');
-    }
-    if (step * multiplier > range.end) {
-      const mapFn = (_: number, index: number) => {
-        /* istanbul ignore if */
-        if (typeof range.start !== 'number') {
-          throw new Error('Unexpected range start');
-        }
-        return index % step === 0 ? range.start + index : null;
-      };
-      /* istanbul ignore if */
-      if (typeof range.start !== 'number') {
-        throw new Error('Unexpected range start');
-      }
-      const seed = { length: range.end - range.start + 1 };
-      return Array.from(seed, mapFn)
-        .filter((value) => value !== null)
-        .join(',');
+    const multiplier = start === 0 ? count - 1 : count;
+    if (step * multiplier > end) {
+      return Array.from({ length: count }, (_, index) => start + index * step).join(',');
     }
 
-    return `${range.start}-${range.end}/${step}`;
+    return `${start}-${end}/${step}`;
   }
 }
