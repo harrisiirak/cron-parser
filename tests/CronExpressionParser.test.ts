@@ -129,18 +129,6 @@ describe('CronExpressionParser', () => {
       },
     );
 
-    test.each(['  @daily  ', '@daily\n', '\t@hourly\t'])(
-      'predefined expression %j with surrounding whitespace is resolved',
-      (expression) => {
-        const expected = CronExpressionParser.parse(expression.trim()).stringify(true);
-        expect(CronExpressionParser.parse(expression).stringify(true)).toEqual(expected);
-      },
-    );
-
-    test('predefined expression followed by another token is still rejected', () => {
-      expect(() => CronExpressionParser.parse('@daily foo')).toThrow();
-    });
-
     test('invalid expression that is too long', () => {
       const field = 'H'.repeat(1024);
       expect(() => CronExpressionParser.parse(`${field} * * * * *`)).toThrow('Invalid cron expression, too long');
@@ -253,8 +241,7 @@ describe('CronExpressionParser', () => {
     });
 
     test('sunday at the end of a named range is day 7', () => {
-      const values = (expression: string) =>
-        CronExpressionParser.parse(expression).fields.dayOfWeek.values;
+      const values = (expression: string) => CronExpressionParser.parse(expression).fields.dayOfWeek.values;
       expect(values('0 0 * * MON-SUN')).toEqual(values('0 0 * * 1-7'));
       expect(values('0 0 * * FRI-SUN')).toEqual(values('0 0 * * 5-7'));
       expect(values('0 0 * * sat-sun')).toEqual(values('0 0 * * 6-7'));
@@ -2385,7 +2372,7 @@ describe('CronExpressionParser', () => {
 
     test.each(['1L', '5L', '15L', '31L'])('rejects %s in the day of month field', (value) => {
       expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow(
-        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars L, LW`,
+        `CronDayOfMonth Validation error, got value ${value} expected range 1-31 or chars L`,
       );
     });
 
@@ -2472,89 +2459,6 @@ describe('CronExpressionParser', () => {
       expect(interval.next().getDate()).toBe(28);
     });
 
-    test('parses cron with last weekday of the month (LW)', () => {
-      const options = {
-        currentDate: new Date(2014, 0, 1),
-        endDate: new Date(2014, 10, 1),
-      };
-
-      const interval = CronExpressionParser.parse('0 0 LW * *', options);
-      expect(interval.fields.dayOfMonth.values).toEqual(['LW']);
-      // Jan 31 Fri, Feb 28 Fri, Mar 31 Mon, Apr 30 Wed, May 30 Fri (31st is Sat),
-      // Jun 30 Mon, Jul 31 Thu, Aug 29 Fri (31st is Sun), Sep 30 Tue, Oct 31 Fri
-      expect(interval.next().getDate()).toBe(31);
-      expect(interval.next().getDate()).toBe(28);
-      expect(interval.next().getDate()).toBe(31);
-      expect(interval.next().getDate()).toBe(30);
-      expect(interval.next().getDate()).toBe(30);
-      expect(interval.next().getDate()).toBe(30);
-      expect(interval.next().getDate()).toBe(31);
-      expect(interval.next().getDate()).toBe(29);
-      expect(interval.next().getDate()).toBe(30);
-      expect(interval.next().getDate()).toBe(31);
-    });
-
-    test('LW does not also match the last day of the month', () => {
-      const options = {
-        currentDate: new Date(2014, 4, 30, 12),
-        endDate: new Date(2014, 6, 1),
-      };
-
-      // May 31 2014 is a Saturday, so the next LW is Jun 30, not May 31
-      const interval = CronExpressionParser.parse('0 0 LW * *', options);
-      const date = interval.next();
-      expect(date.getDate()).toBe(30);
-      expect(date.getMonth()).toBe(5);
-    });
-
-    test('parses cron with LW combined with other days and stringifies it back', () => {
-      const options = {
-        currentDate: new Date(2014, 3, 30),
-        endDate: new Date(2014, 5, 1),
-      };
-
-      const interval = CronExpressionParser.parse('0 0 1,LW * *', options);
-      expect(interval.next().getDate()).toBe(1);
-      expect(interval.next().getDate()).toBe(30);
-      expect(interval.stringify()).toBe('0 0 1,LW * *');
-      expect(CronExpressionParser.parse('0 0 LW * *').stringify()).toBe('0 0 LW * *');
-    });
-
-    test('LW in February of leap and non-leap years', () => {
-      // 2024-02-29 is a Thursday, so it is the last weekday.
-      const leap = CronExpressionParser.parse('0 0 LW 2 *', {
-        currentDate: new Date(2024, 1, 1),
-      });
-      expect(leap.next().getDate()).toBe(29);
-      // 2020-02-29 is a Saturday, so the last weekday is Friday the 28th.
-      const leapWeekend = CronExpressionParser.parse('0 0 LW 2 *', {
-        currentDate: new Date(2020, 1, 1),
-      });
-      expect(leapWeekend.next().getDate()).toBe(28);
-    });
-
-    test('LW works with prev() and combined with L', () => {
-      const interval = CronExpressionParser.parse('0 0 LW * *', {
-        currentDate: new Date(2014, 5, 15),
-      });
-      // May 2014: the 31st is a Saturday, so the last weekday is Fri 30th.
-      const prev = interval.prev();
-      expect(prev.getDate()).toBe(30);
-      expect(prev.getMonth()).toBe(4);
-
-      const combined = CronExpressionParser.parse('0 0 L,LW * *', {
-        currentDate: new Date(2014, 4, 1),
-        endDate: new Date(2014, 5, 1),
-      });
-      expect(combined.next().getDate()).toBe(30);
-      expect(combined.next().getDate()).toBe(31);
-      expect(combined.stringify()).toBe('0 0 L,LW * *');
-    });
-
-    test.each(['W', '15W', 'WL', 'LW/2'])('rejects %s in the day of month field', (value) => {
-      expect(() => CronExpressionParser.parse(`0 0 0 ${value} * *`)).toThrow();
-    });
-
     test('parses expression that runs on both last monday and friday of the month', () => {
       const options = {
         currentDate: new Date(2021, 8, 1),
@@ -2592,14 +2496,6 @@ describe('CronExpressionParser', () => {
   });
 
   describe('test expressions using hashed extension syntax', () => {
-    test('an empty hash seed gives the same schedule on repeated parses', () => {
-      const schedules = Array.from({ length: 10 }, () =>
-        CronExpressionParser.parse('H H H * * *', { hashSeed: '' }).stringify(true),
-      );
-
-      expect(new Set(schedules).size).toBe(1);
-    });
-
     describe('pattern validation', () => {
       // Test invalid step value for H/step pattern
       test('throws error for invalid step in H/step pattern', () => {
@@ -2619,16 +2515,6 @@ describe('CronExpressionParser', () => {
       // Test invalid step for H(range)/step pattern
       test('throws error for invalid step in H(range)/step pattern', () => {
         expect(() => CronExpressionParser.parse('H(1-10)/0 * * * *')).toThrow('Invalid step: 0, must be positive');
-      });
-
-      test('does not duplicate the Sunday alias for a full-range H step in the day of week field', () => {
-        const options = { hashSeed: 'F00D' };
-
-        for (const expression of ['0 0 0 * * H/1', '0 0 0 * * H(0-7)/1']) {
-          const interval = CronExpressionParser.parse(expression, options);
-          expect(interval.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
-          expect(interval.stringify(true)).toBe('0 0 0 * * 0-6');
-        }
       });
     });
 

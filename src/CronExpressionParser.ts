@@ -106,10 +106,8 @@ export class CronExpressionParser {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
 
-    // The fields are read from the trimmed expression, so look up a predefined one the same way
-    const trimmed = expression?.trim();
-    if (trimmed && Object.hasOwn(PredefinedExpressions, trimmed)) {
-      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
+    if (Object.hasOwn(PredefinedExpressions, expression)) {
+      expression = PredefinedExpressions[expression as keyof typeof PredefinedExpressions];
     }
     const rawFields = CronExpressionParser.#getRawFields(expression, strict);
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
@@ -442,10 +440,6 @@ export class CronExpressionParser {
       return String(CronExpressionParser.#hashedValue(randomValue, min, max));
     }
 
-    if (field === CronUnit.DayOfWeek) {
-      return [...new Set(values.map((value) => value % 7))].join(',');
-    }
-
     return values.join(',');
   }
 
@@ -476,10 +470,6 @@ export class CronExpressionParser {
       } else {
         if (CronExpressionParser.#isValidConstraintChar(constraints, result)) {
           stack.push(result);
-        } else if (typeof result === 'string' && /[a-z]/i.test(result)) {
-          // e.g. `15W` in the day of month field: only `LW` is supported,
-          // and parseInt would otherwise silently read it as 15
-          throw new Error(`Constraint error, got value ${result} expected range ${constraints.min}-${constraints.max}`);
         } else {
           const v = parseInt(result.toString(), 10);
           const isValid = v >= constraints.min && v <= constraints.max;
