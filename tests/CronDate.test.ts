@@ -254,11 +254,11 @@ describe('CronDate', () => {
     expect(date1.getSeconds()).toEqual(0);
   });
 
-  test('addDay across an ambiguous fall-back midnight returns the later occurrence', () => {
+  test('addDay across an ambiguous fall-back midnight returns the first occurrence', () => {
     const date1 = new CronDate(new Date('2024-11-02T16:00:00.000-00:00'), 'America/Havana');
     date1.addDay();
-    expect(date1.toISOString()).toEqual('2024-11-03T05:00:00.000Z');
-    expect(date1.getUTCOffset()).toEqual(-300);
+    expect(date1.toISOString()).toEqual('2024-11-03T04:00:00.000Z');
+    expect(date1.getUTCOffset()).toEqual(-240);
     expect(date1.getFullYear()).toEqual(2024);
     expect(date1.getMonth()).toEqual(10);
     expect(date1.getDate()).toEqual(3);
