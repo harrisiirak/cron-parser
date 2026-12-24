@@ -341,6 +341,16 @@ export class CronExpression {
   }
 
   /**
+   * Describe in one English sentence when the cron expression runs, using a 24-hour clock.
+   * @returns {string} - The sentence, for example "At 04:05." for `5 4 * * *`.
+   * @memberof CronExpression
+   * @public
+   */
+  describe(): string {
+    return this.#fields.describe();
+  }
+
+  /**
    * Check if the cron expression includes the given date
    * @param {Date|CronDate} date
    * @returns {boolean}

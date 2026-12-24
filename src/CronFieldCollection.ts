@@ -10,6 +10,7 @@ import {
   CronChars,
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
+import { CronDescriber } from './CronDescriber';
 
 export type FieldRange = {
   start: number | CronChars;
@@ -445,6 +446,17 @@ export class CronFieldCollection {
       this.stringifyField(this.#dayOfWeek), // dayOfWeek
     );
     return arr.join(' ');
+  }
+
+  /**
+   * Describes in one English sentence when the fields run, using a 24-hour clock.
+   * @returns {string} - The sentence, for example "At 04:05." for `5 4 * * *`.
+   * @example
+   * // "At 04:05."
+   * CronExpressionParser.parse('5 4 * * *').fields.describe();
+   */
+  describe(): string {
+    return new CronDescriber(this, CronFieldCollection.compactField).describe();
   }
 
   /**
