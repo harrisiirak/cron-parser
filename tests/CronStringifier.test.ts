@@ -47,15 +47,19 @@ describe('CronStringifier', () => {
     expect(stringify('0 0 1-31 * 1')).toBe('0 0 1-31 * 1');
   });
 
-  test('a step over every day of a single short month is written as a wildcard step', () => {
+  test('a step across the days of a single short month is written as a wildcard step', () => {
     expect(stringify('0 0 1-29/2 4 *')).toBe('0 0 */2 4 *');
+  });
+
+  test('a stepped range followed by LW is not written as a wildcard step', () => {
+    expect(stringify('0 0 1-29/14,LW 4 *')).toBe('0 0 1,15,29,LW 4 *');
   });
 
   test('a step over the days of several months is measured against 31 days', () => {
     expect(stringify('0 0 1-29/2 4,6 *')).toBe('0 0 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29 4,6 *');
   });
 
-  test('a step over the days of the week ends at Saturday', () => {
+  test('a step across the day of week is written as a wildcard step', () => {
     expect(stringify('0 0 * * 0,2,4,6')).toBe('0 0 * * */2');
   });
 
