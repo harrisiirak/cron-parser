@@ -52,9 +52,11 @@ npm install cron-parser
 | Expression  | Description                               | Equivalent      |
 | ----------- | ----------------------------------------- | --------------- |
 | `@yearly`   | Once a year at midnight of January 1      | `0 0 0 1 1 *`   |
+| `@annually` | Once a year at midnight of January 1      | `0 0 0 1 1 *`   |
 | `@monthly`  | Once a month at midnight of first day     | `0 0 0 1 * *`   |
 | `@weekly`   | Once a week at midnight on Sunday         | `0 0 0 * * 0`   |
 | `@daily`    | Once a day at midnight                    | `0 0 0 * * *`   |
+| `@midnight` | Once a day at midnight                    | `0 0 0 * * *`   |
 | `@hourly`   | Once an hour at the beginning of the hour | `0 0 * * * *`   |
 | `@minutely` | Once a minute                             | `0 * * * * *`   |
 | `@secondly` | Once a second                             | `* * * * * *`   |

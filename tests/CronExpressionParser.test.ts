@@ -643,6 +643,13 @@ describe('CronExpressionParser', () => {
     expect(next.getFullYear()).toEqual(date.getFullYear());
   });
 
+  test('@midnight is resolved like @daily', () => {
+    const options = { currentDate: new Date('2026-01-01T12:00:00Z'), tz: 'UTC' };
+    const expression = CronExpressionParser.parse('@midnight', options);
+    expect(expression.stringify(true)).toEqual('0 0 0 * * *');
+    expect(expression.next().toISOString()).toEqual('2026-01-02T00:00:00.000Z');
+  });
+
   test('limited with start and end date in forward direction', () => {
     const options = <CronExpressionOptions>{
       currentDate: new CronDate('Wed, 26 Dec 2012 14:38:53'),
@@ -2615,6 +2622,35 @@ describe('CronExpressionParser', () => {
           expect(interval.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
           expect(interval.stringify(true)).toBe('0 0 0 * * 0-6');
         }
+      });
+
+      test.each([
+        ['0H * * * *', '0H'],
+        ['1H * * * *', '1H'],
+        ['H0 * * * *', 'H0'],
+        ['0H/15 * * * *', '0H/15'],
+        ['0H(0-5) * * * *', '0H(0-5)'],
+        ['H(0-5)0 * * * *', 'H(0-5)0'],
+        ['5,10H * * * *', '5,10H'],
+        ['* 1H * * *', '1H'],
+        ['0 0 0H * *', '0H'],
+        ['0 0 * 0H *', '0H'],
+        ['0 0 * * 0H', '0H'],
+        ['0 0 * * HL', 'HL'],
+        ['0 0 * * SUN-H', '0-H'],
+        ['H-30 * * * *', 'H-30'],
+        ['1-H * * * *', '1-H'],
+        ['HH * * * *', 'HH'],
+        ['H/5/2 * * * *', 'H/5/2'],
+      ])('hashed token inside a value - %s', (expression, value) => {
+        expect(() => CronExpressionParser.parse(expression)).toThrow(`Invalid hashed value, got value: ${value}`);
+      });
+
+      test.each([
+        ['H(0-10),H(30-40) * * * *', '6,36 * * * *'],
+        ['0,H(10-20),45 * * * *', '0,16,45 * * * *'],
+      ])('hashed token as list items still parses - %s', (expression, expected) => {
+        expect(CronExpressionParser.parse(expression, { hashSeed: 'F00D' }).stringify()).toBe(expected);
       });
     });
 

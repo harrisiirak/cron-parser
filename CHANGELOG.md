@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.12.0 - 2026-12-24
+
+### What's Changed
+* ci: support v6 prereleases by @harrisiirak in https://github.com/harrisiirak/cron-parser/pull/503
+* fix: Reject hashed H tokens embedded inside field values by @lucas-felicity in https://github.com/harrisiirak/cron-parser/pull/498
+* feat(parser): support the @midnight predefined expression by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/509
+* fix: keep wildcard days in sync with month overrides by @rajvveer in https://github.com/harrisiirak/cron-parser/pull/506
+* fix: do not skip the day before a DST change at 23:00 by @feliciovcm in https://github.com/harrisiirak/cron-parser/pull/482
+
+### New Contributors
+* @lucas-felicity made their first contribution in https://github.com/harrisiirak/cron-parser/pull/498
+* @rajvveer made their first contribution in https://github.com/harrisiirak/cron-parser/pull/506
+* @feliciovcm made their first contribution in https://github.com/harrisiirak/cron-parser/pull/482
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.11.0...v5.12.0
+
 ## v5.11.0 - 2026-12-20
 
 ### What's Changed
