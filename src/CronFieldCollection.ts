@@ -7,16 +7,14 @@ import {
   CronDayOfWeek,
   CronField,
   SerializedCronField,
+  CronChars,
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
 import { CronDescriber } from './CronDescriber';
+import { CronStringifier } from './CronStringifier';
+import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor';
 
-export type FieldRange = {
-  start: number | string;
-  count: number;
-  end?: number;
-  step?: number;
-};
+export type { FieldRange } from './FieldRangeCompactor';
 
 export type CronFields = {
   second: CronSecond;
@@ -237,224 +235,38 @@ export class CronFieldCollection {
   }
 
   /**
-   * Returns a string representation of the cron fields.
-   * @param {(number | string)[]} input - The cron fields values
+   * Groups sorted field values into evenly stepped ranges.
+   *
+   * @param {(number | CronChars)[]} input - The cron fields values
    * @static
-   * @returns {FieldRange[]} - The compacted cron fields
+   * @returns {FieldRange[]} The compacted cron fields
    */
-  static compactField(input: (number | string)[]): FieldRange[] {
-    if (input.length === 0) {
-      return [];
-    }
-
-    // Initialize the output array and current IFieldRange
-    const output: FieldRange[] = [];
-    let current: FieldRange | undefined = undefined;
-
-    input.forEach((item, i, arr) => {
-      // If the current FieldRange is undefined, create a new one with the current item as the start.
-      if (current === undefined) {
-        current = { start: item, count: 1 };
-        return;
-      }
-
-      // Cache the previous and next items in the array.
-      const prevItem = arr[i - 1] || current.start;
-      const nextItem = arr[i + 1];
-
-      // String values ('L', 'W', 'LW' and last-weekday forms such as '5L') are
-      // special cases: flush the current FieldRange to the output and push the
-      // string as its own FieldRange. Before a last-weekday value, a two-value
-      // range is flushed as two single values, as a trailing pair is below, so
-      // [0, 1, '5L'] stringifies as '0,1,5L' rather than '0-1,5L'.
-      if (typeof item === 'string') {
-        if (current.count === 2 && item !== 'L' && item !== 'W' && item !== 'LW') {
-          output.push({ start: current.start, count: 1 });
-          output.push({
-            start: current.end ?? /* istanbul ignore next - a count of 2 always sets end */ prevItem,
-            count: 1,
-          });
-        } else {
-          output.push(current);
-        }
-        output.push({ start: item, count: 1 });
-        current = undefined;
-        return;
-      }
-
-      // If the current step is undefined and there is a next item, update the current IFieldRange.
-      // This block checks if the current step needs to be updated and does so if needed.
-      if (current.step === undefined && nextItem !== undefined) {
-        const step = item - (prevItem as number);
-        const nextStep = (nextItem as number) - item;
-
-        // If the current step is less or equal to the next step, update the current FieldRange to include the current item.
-        if (step <= nextStep) {
-          current = { ...current, count: 2, end: item, step };
-          return;
-        }
-        current.step = 1;
-      }
-
-      // If the difference between the current item and the current end is equal to the current step,
-      // update the current IFieldRange's count and end.
-      // This block checks if the current item is part of the current range and updates the range accordingly.
-      if (item - (current.end ?? 0) === current.step) {
-        current.count++;
-        current.end = item;
-      } else {
-        // If the count is 1, push a new FieldRange with the current start.
-        // This handles the case where the current range has only one element.
-        if (current.count === 1) {
-          // If the count is 2, push two separate IFieldRanges, one for each element.
-          output.push({ start: current.start, count: 1 });
-        } else if (current.count === 2) {
-          output.push({ start: current.start, count: 1 });
-          // current.end can never be undefined here but typescript doesn't know that
-          // this is why we ?? it and then ignore the prevItem in the coverage
-          output.push({
-            start: current.end ?? /* istanbul ignore next - see above */ prevItem,
-            count: 1,
-          });
-        } else {
-          // Otherwise, push the current FieldRange to the output.
-          output.push(current);
-        }
-        // Reset the current FieldRange with the current item as the start.
-        current = { start: item, count: 1 };
-      }
-    });
-
-    // Push the final IFieldRange, if any, to the output array.
-    if (current) {
-      output.push(current);
-    }
-    return output;
+  static compactField(input: (number | CronChars)[]): FieldRange[] {
+    return FieldRangeCompactor.compact(input);
   }
 
   /**
-   * Handles a single range.
+   * Returns a string representation of one cron field. A day of month is measured against the months of this
+   * set of fields.
+   *
    * @param {CronField} field - The cron field to stringify
-   * @param {FieldRange} range {start: number, end: number, step: number, count: number} The range to handle.
-   * @param {number} max The maximum value for the field.
-   * @returns {string | null} The stringified range or null if it cannot be stringified.
-   * @private
-   */
-  static #handleSingleRange(field: CronField, range: FieldRange, max: number): string | null {
-    const step = range.step;
-    if (!step) {
-      return null;
-    }
-    if (step === 1 && range.start === field.min && range.end && range.end >= max) {
-      const isDayField = field instanceof CronDayOfMonth || field instanceof CronDayOfWeek;
-      if (isDayField && !field.isWildcard) {
-        return null;
-      }
-      return field.hasQuestionMarkChar ? '?' : '*';
-    }
-    if (step !== 1 && range.start === field.min && range.end && range.end >= max - step + 1) {
-      return `*/${step}`;
-    }
-    return null;
-  }
-
-  /**
-   * Handles multiple ranges.
-   * @param {FieldRange} range {start: number, end: number, step: number, count: number} The range to handle.
-   * @returns {string} The stringified range.
-   * @private
-   */
-  static #handleMultipleRanges(range: FieldRange): string {
-    const step = range.step;
-    if (step === 1) {
-      return `${range.start}-${range.end}`;
-    }
-
-    const multiplier = range.start === 0 ? range.count - 1 : range.count;
-    /* istanbul ignore if */
-    if (!step) {
-      throw new Error('Unexpected range step');
-    }
-    /* istanbul ignore if */
-    if (!range.end) {
-      throw new Error('Unexpected range end');
-    }
-    if (step * multiplier > range.end) {
-      const mapFn = (_: number, index: number) => {
-        /* istanbul ignore if */
-        if (typeof range.start !== 'number') {
-          throw new Error('Unexpected range start');
-        }
-        return index % step === 0 ? range.start + index : null;
-      };
-      /* istanbul ignore if */
-      if (typeof range.start !== 'number') {
-        throw new Error('Unexpected range start');
-      }
-      const seed = { length: range.end - range.start + 1 };
-      return Array.from(seed, mapFn)
-        .filter((value) => value !== null)
-        .join(',');
-    }
-
-    return `${range.start}-${range.end}/${step}`;
-  }
-
-  /**
-   * Returns a string representation of the cron fields.
-   * @param {CronField} field - The cron field to stringify
-   * @static
-   * @returns {string} - The stringified cron field
+   * @returns {string} The stringified cron field
    */
   stringifyField(field: CronField): string {
-    let max = field.max;
-    let values = field.values;
-    if (field instanceof CronDayOfWeek) {
-      max = 6;
-      // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
-      values = this.#dayOfWeek.values.filter((value) => value !== 7);
-    }
-    if (field instanceof CronDayOfMonth) {
-      max = this.#month.values.length === 1 ? CronMonth.daysInMonth[this.#month.values[0] - 1] : field.max;
-    }
-
-    const ranges = CronFieldCollection.compactField(values);
-    if (ranges.length === 1) {
-      const singleRangeResult = CronFieldCollection.#handleSingleRange(field, ranges[0], max);
-      if (singleRangeResult) {
-        return singleRangeResult;
-      }
-    }
-    return ranges
-      .map((range) => {
-        const value = range.count === 1 ? range.start.toString() : CronFieldCollection.#handleMultipleRanges(range);
-        if (field instanceof CronDayOfWeek && field.nthDay > 0) {
-          return `${value}#${field.nthDay}`;
-        }
-        return value;
-      })
-      .join(',');
+    return new CronStringifier(this).stringifyField(field);
   }
 
   /**
    * Returns a string representation of the cron field values.
-   * @param {boolean} includeSeconds - Whether to include seconds in the output
+   * @param {boolean} [includeSeconds] - Whether to include seconds in the output.
+   * When omitted, the field count of the parsed input is kept: seconds are
+   * included when the input had a seconds field. For hand-built fields
+   * without a raw value, seconds are included unless they are exactly `[0]`.
+   * Pass `true` or `false` to force either form.
    * @returns {string} The formatted cron string
    */
-  stringify(includeSeconds = false): string {
-    const arr = [];
-    if (includeSeconds) {
-      arr.push(this.stringifyField(this.#second)); // second
-    }
-
-    arr.push(
-      this.stringifyField(this.#minute), // minute
-      this.stringifyField(this.#hour), // hour
-      this.stringifyField(this.#dayOfMonth), // dayOfMonth
-      this.stringifyField(this.#month), // month
-      this.stringifyField(this.#dayOfWeek), // dayOfWeek
-    );
-    return arr.join(' ');
+  stringify(includeSeconds?: boolean): string {
+    return new CronStringifier(this).stringify(includeSeconds);
   }
 
   /**
@@ -465,7 +277,7 @@ export class CronFieldCollection {
    * CronExpressionParser.parse('5 4 * * *').fields.describe();
    */
   describe(): string {
-    return new CronDescriber(this, CronFieldCollection.compactField).describe();
+    return new CronDescriber(this).describe();
   }
 
   /**
