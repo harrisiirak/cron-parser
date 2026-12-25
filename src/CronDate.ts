@@ -75,8 +75,10 @@ export class CronDate {
     let timestampMs = NaN;
     let localTimeCache: LocalTime | null = null;
 
-    // 0 is the Unix epoch, not a missing timestamp
-    if (!timestamp && timestamp !== 0) {
+    // Only null/undefined mean "now": 0 is the Unix epoch, and NaN or an
+    // empty string is an invalid timestamp that must throw below rather
+    // than silently meaning now.
+    if (timestamp == null) {
       zone = CronDate.#resolveZone(tz, TimeZone.system);
       timestampMs = Date.now();
     } else if (timestamp instanceof CronDate) {
