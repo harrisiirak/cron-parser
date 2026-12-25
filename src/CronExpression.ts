@@ -53,17 +53,15 @@ export class CronExpression {
     this.#startDate = options.startDate != null ? new CronDate(options.startDate, this.#tz) : null;
     this.#endDate = options.endDate != null ? new CronDate(options.endDate, this.#tz) : null;
 
-    let currentDateValue = options.currentDate ?? options.startDate;
-    if (currentDateValue != null) {
-      const tempCurrentDate = new CronDate(currentDateValue, this.#tz);
-      if (this.#startDate && tempCurrentDate.getTime() < this.#startDate.getTime()) {
-        currentDateValue = this.#startDate;
-      } else if (this.#endDate && tempCurrentDate.getTime() > this.#endDate.getTime()) {
-        currentDateValue = this.#endDate;
-      }
+    // Without a currentDate or startDate this is the current time, which the range limits as well
+    let initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
+    if (this.#startDate && initialDate.getTime() < this.#startDate.getTime()) {
+      initialDate = this.#startDate;
+    } else if (this.#endDate && initialDate.getTime() > this.#endDate.getTime()) {
+      initialDate = this.#endDate;
     }
 
-    this.#initialDate = new CronDate(currentDateValue, this.#tz);
+    this.#initialDate = initialDate;
     this.#currentDate = this.#initialDate;
     this.#fields = fields;
   }
