@@ -107,6 +107,7 @@ export class CronDate {
 
   /**
    * Returns daylight savings end time.
+   * @deprecated The library no longer sets or reads this value. It will be removed in the next major version.
    * @returns {number | null}
    */
   get dstEnd(): number | null {
@@ -115,6 +116,7 @@ export class CronDate {
 
   /**
    * Sets daylight savings end time.
+   * @deprecated The library no longer sets or reads this value. It will be removed in the next major version.
    * @param {number | null} value
    */
   set dstEnd(value: number | null) {
@@ -148,7 +150,9 @@ export class CronDate {
    * Adds one hour to the current CronDate.
    */
   addHour(): void {
-    this.#date = this.#date.plus({ hours: 1 }).startOf('hour');
+    const next = this.#date.plus({ minutes: 60 - this.#date.minute }).startOf('minute');
+    const startOfHour = next.startOf('hour');
+    this.#date = startOfHour > this.#date ? startOfHour : next;
   }
 
   /**
@@ -549,11 +553,16 @@ export class CronDate {
   }
 
   /**
-   * Sets the minutes.
+   * Sets the minutes by moving elapsed time, so inside a DST transition that is shorter than an hour the hour
+   * (and the day) can change as well.
    * @param m
    */
   setMinutes(m: number): void {
-    this.#set('minute', m);
+    if (m !== this.#date.minute) {
+      this.#date = DateTime.fromMillis(this.#date.valueOf() + (m - this.#date.minute) * 60_000, {
+        zone: this.#date.zone,
+      });
+    }
   }
 
   /**
@@ -691,10 +700,6 @@ export class CronDate {
         // that starts at 23:00 over midnight.
         this.#dstStart = (previousHour + 1) % 24;
         this.#dstStartLandingHour = currentHour;
-      }
-    } else if (advance === 0 && this.getMinutes() === 0 && this.getSeconds() === 0) {
-      if (hoursLength !== 24) {
-        this.dstEnd = currentHour;
       }
     }
   }
