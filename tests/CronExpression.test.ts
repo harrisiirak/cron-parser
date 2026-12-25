@@ -1106,6 +1106,22 @@ describe('CronExpression', () => {
       expect(interval.next().toDate().toISOString()).toBe('2020-02-19T12:00:00.000Z');
     });
 
+    test('should not include currentDate on the later pass of a repeated hour when the hour is restricted', () => {
+      const currentDate = new Date('2024-11-03T06:30:00Z'); // the second 01:30
+      const interval = CronExpressionParser.parse('30 1 * * *', { currentDate, tz: 'America/New_York' });
+
+      expect(interval.includesDate(currentDate)).toBe(false);
+      expect(interval.next().toISOString()).toBe('2024-11-04T06:30:00.000Z');
+    });
+
+    test('should include currentDate on the later pass of a repeated hour when the hour is a wildcard', () => {
+      const currentDate = new Date('2024-11-03T06:30:00Z'); // the second 01:30
+      const interval = CronExpressionParser.parse('30 * * * *', { currentDate, tz: 'America/New_York' });
+
+      expect(interval.includesDate(currentDate)).toBe(true);
+      expect(interval.next().toISOString()).toBe('2024-11-03T06:30:00.000Z');
+    });
+
     test('should not include a currentDate with sub-second precision', () => {
       const interval = CronExpressionParser.parse('0 12 * * *', {
         tz: 'UTC',
