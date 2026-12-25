@@ -1481,6 +1481,12 @@ describe('CronExpressionParser', () => {
     });
   });
 
+  test('throws on an invalid timezone when no date is given', () => {
+    expect(() => CronExpressionParser.parse('0 0 * * *', { tz: 'Europe/Londn' })).toThrow(
+      'CronDate: invalid timezone: Europe/Londn',
+    );
+  });
+
   describe('prev date', () => {
     test('prev should match correctly (issue #98) when milliseconds are greater than 0', () => {
       const options = {

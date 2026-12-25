@@ -38,4 +38,17 @@ export class CronSecond extends CronField {
   get values(): SixtyRange[] {
     return super.values as SixtyRange[];
   }
+
+  /**
+   * Indicates whether the seconds field was explicitly specified.
+   * This is true when the expression was parsed from a six-field input.
+   * Without a raw value (a five-field expression, an @ alias, or a field
+   * built by hand) it counts as explicit unless its values are exactly
+   * `[0]`, the default those inputs produce.
+   * @returns {boolean}
+   */
+  get isExplicit(): boolean {
+    const values = this.values;
+    return this.options.rawValue !== '' || !(values.length === 1 && values[0] === 0);
+  }
 }

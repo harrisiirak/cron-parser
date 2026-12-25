@@ -331,12 +331,16 @@ export class CronExpression {
 
   /**
    * Generate a string representation of the cron expression.
-   * @param {boolean} [includeSeconds=false] - Whether to include the seconds field in the string representation.
+   * @param {boolean} [includeSeconds] - Whether to include the seconds field in the string representation.
+   * When omitted, the field count of the parsed input is kept: seconds are
+   * included when the input had a seconds field. For hand-built fields
+   * without a raw value, seconds are included unless they are exactly `[0]`.
+   * Pass `true` or `false` to force either form.
    * @returns {string} - The string representation of the cron expression.
    * @memberof CronExpression
    * @public
    */
-  stringify(includeSeconds = false) {
+  stringify(includeSeconds?: boolean) {
     return this.#fields.stringify(includeSeconds);
   }
 

@@ -1,5 +1,6 @@
-import type { CronFields, FieldRange } from './CronFieldCollection';
+import type { CronFields } from './CronFieldCollection';
 import { CronMonth } from './fields';
+import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor';
 import { joinList, toOrdinal } from './utils/text';
 
 const MONTH_NAMES = [
@@ -18,9 +19,6 @@ const MONTH_NAMES = [
 ];
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-/** Groups sorted numbers into evenly stepped ranges. */
-type RangeCompactor = (values: number[]) => FieldRange[];
-
 /** One item in a field's list. isSingleValue is true for a lone value whose text does not name the unit yet. */
 interface FieldEntry {
   readonly text: string;
@@ -32,18 +30,14 @@ interface FieldEntry {
  */
 export class CronDescriber {
   readonly #fields: CronFields;
-  readonly #compact: RangeCompactor;
 
   /**
    * Creates a describer for a set of parsed fields.
    *
    * @param {CronFields} fields - Parsed cron fields to describe.
-   * @param {RangeCompactor} compact - Groups sorted numbers into ranges. Passed in so that this file does not
-   * import `CronFieldCollection` at load time, which would be a circular import.
    */
-  constructor(fields: CronFields, compact: RangeCompactor) {
+  constructor(fields: CronFields) {
     this.#fields = fields;
-    this.#compact = compact;
   }
 
   /**
@@ -217,7 +211,7 @@ export class CronDescriber {
    * @private
    */
   #toEntries(values: number[], unit: FieldUnit): FieldEntry[] {
-    return unit.toEntries(this.#compact(values));
+    return unit.toEntries(FieldRangeCompactor.compact(values));
   }
 
   /**

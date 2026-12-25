@@ -97,7 +97,10 @@ export class CronDate {
       }
     }
 
-    if (!zone || !CronDate.#isTimestampInRange(timestampMs, zone)) {
+    if (!zone) {
+      throw new Error(`CronDate: invalid timezone: ${tz}`);
+    }
+    if (!CronDate.#isTimestampInRange(timestampMs, zone)) {
       throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
     this.#zone = zone;
