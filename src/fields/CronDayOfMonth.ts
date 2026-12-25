@@ -12,6 +12,8 @@ const DAY_CHARS = Object.freeze(['L', 'LW']) as CronChars[];
  * @extends CronField
  */
 export class CronDayOfMonth extends CronField {
+  #fullValues?: DayOfMonthRange[];
+
   /**
    * Creates a "day of the month" field limited to the days the given month has.
    * @param {MonthRange[]} month - Values for the "month" field the days are used with
@@ -26,7 +28,19 @@ export class CronDayOfMonth extends CronField {
 
     const daysInMonth = CronMonth.daysInMonth[month[0] - 1];
     const days = values.filter((value) => typeof value !== 'number' || value <= daysInMonth);
-    return new CronDayOfMonth(days.length > 0 ? days : values, options);
+    const field = new CronDayOfMonth(days.length > 0 ? days : values, options);
+    field.#fullValues = values;
+    return field;
+  }
+
+  /** Restore explicit days removed for a shorter month when a new month has them. */
+  forMonth(month: MonthRange[]): CronDayOfMonth {
+    if (!this.#fullValues) {
+      return this;
+    }
+    // Preserve the field when the new month adds no days.
+    const field = CronDayOfMonth.fromMonth(month, this.#fullValues, this.options);
+    return field.values.length > this.values.length ? field : this;
   }
 
   /**
