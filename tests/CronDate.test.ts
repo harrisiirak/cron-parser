@@ -406,6 +406,24 @@ describe('CronDate', () => {
     expect(new CronDate(new Date('2025-10-26T02:30:00Z'), 'Antarctica/Troll').getRepeatedTimeShift()).toBe(120);
   });
 
+  test('getSkippedHour returns the first skipped hour only in the hour the clock landed on', () => {
+    // 02:00 -> 03:00
+    expect(new CronDate(new Date('2025-03-30T00:30:00Z'), 'Europe/Berlin').getSkippedHour()).toBeNull();
+    expect(new CronDate(new Date('2025-03-30T01:00:00Z'), 'Europe/Berlin').getSkippedHour()).toBe(2);
+    expect(new CronDate(new Date('2025-03-30T01:59:59.999Z'), 'Europe/Berlin').getSkippedHour()).toBe(2);
+    expect(new CronDate(new Date('2025-03-30T02:00:00Z'), 'Europe/Berlin').getSkippedHour()).toBeNull();
+    // 01:00 -> 03:00
+    expect(new CronDate(new Date('2025-03-30T01:30:00Z'), 'Antarctica/Troll').getSkippedHour()).toBe(1);
+    // 00:00 -> 01:00
+    expect(new CronDate(new Date('2025-09-07T04:30:00Z'), 'America/Santiago').getSkippedHour()).toBe(0);
+    // 23:00 -> 00:00, the skipped hour belongs to the previous day
+    expect(new CronDate(new Date('2024-03-31T01:30:00Z'), 'America/Nuuk').getSkippedHour()).toBeNull();
+    // 02:00 -> 02:30, no whole hour is skipped
+    expect(new CronDate(new Date('2025-10-04T15:40:00Z'), 'Australia/Lord_Howe').getSkippedHour()).toBeNull();
+    // 03:00 -> 02:00
+    expect(new CronDate(new Date('2025-10-26T01:30:00Z'), 'Europe/Berlin').getSkippedHour()).toBeNull();
+  });
+
   test('isDstTransitionDay detects an offset change during the day, including one that repeats or skips midnight', () => {
     expect(new CronDate(new Date('2025-10-26T00:30:00Z'), 'Europe/Berlin').isDstTransitionDay()).toBe(true);
     expect(new CronDate(new Date('2025-10-27T00:30:00Z'), 'Europe/Berlin').isDstTransitionDay()).toBe(false);
