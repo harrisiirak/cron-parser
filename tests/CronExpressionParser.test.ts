@@ -1864,6 +1864,40 @@ describe('CronExpressionParser', () => {
       expect(interval.prev().toISOString()).toEqual('2025-10-25T00:30:00.000Z');
     });
 
+    test.each([
+      ['America/Toronto', '0 10 1 * * *', '2020-11-01T06:05:00Z', '2020-11-02T06:10:00.000Z'],
+      ['Europe/Berlin', '0 30 2 * * *', '2025-10-26T01:05:00Z', '2025-10-27T01:30:00.000Z'],
+      ['America/Havana', '0 10 0 * * *', '2025-11-02T05:00:00Z', '2025-11-03T05:10:00.000Z'],
+      ['Australia/Lord_Howe', '0 45 1 * * *', '2025-04-05T15:00:00Z', '2025-04-06T15:15:00.000Z'],
+      ['Antarctica/Troll', '0 30 2 * * *', '2025-10-26T02:05:00Z', '2025-10-27T02:30:00.000Z'],
+    ])(
+      'next() skips the later copy of repeated time when starting inside it - %s, %s, %s',
+      (tz, expression, currentDate, expected) => {
+        const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+
+        expect(interval.next().toISOString()).toEqual(expected);
+        expect(interval.includesDate(new Date(expected))).toBeTruthy();
+      },
+    );
+
+    test.each(['2020-11-01T05:55:00.000Z', '2020-11-01T06:00:00.000Z'])(
+      'next() skips the repeated hour when the search starts inside it (#273) - %s',
+      (currentDate) => {
+        const limited = CronExpressionParser.parse('* 10 1 * * 0', {
+          currentDate,
+          endDate: '2020-11-01T06:30:00.000Z',
+          tz: 'America/Toronto',
+        });
+        expect(() => limited.next()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+
+        const interval = CronExpressionParser.parse('0 10 1 * * *', {
+          currentDate,
+          tz: 'America/Toronto',
+        });
+        expect(interval.next().toISOString()).toEqual('2020-11-02T06:10:00.000Z');
+      },
+    );
+
     test('works on DST end 2016-10-30 00:00:01 - 0 * 30 * *', () => {
       const options: CronExpressionOptions = {
         currentDate: '2016-10-30 00:00:01',

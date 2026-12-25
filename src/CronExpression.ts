@@ -459,7 +459,9 @@ export class CronExpression {
     }
 
     // DST end: avoid returning the repeated hour twice when searching forward.
-    if (isDstEnd && !reverse) {
+    // A schedule with a restricted hour fires the repeated hour once, on its
+    // first pass, so skip the later pass even when the search starts inside it.
+    if (!reverse && hours.length !== 24 && (isDstEnd || (isMatch && currentDate.getRepeatedTimeShift() !== 0))) {
       currentDate.dstEnd = null;
       currentDate.applyDateOperation(DateMathOp.Add, TimeUnit.Hour, hours.length);
       return false;
