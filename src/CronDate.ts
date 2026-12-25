@@ -55,14 +55,18 @@ export class CronDate {
       this.#date.isValid || (this.#date = DateTime.fromHTTP(timestamp, dateOpts));
     }
 
-    // Check for valid DateTime and throw an error if not valid.
-    if (!this.#date.isValid) {
-      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
-    }
-
     // Set the timezone if it is provided and different from the current zone.
     if (tz && tz !== this.#date.zoneName) {
       this.#date = this.#date.setZone(tz);
+    }
+
+    // Check for valid DateTime and throw an error if not valid.
+    // This has to follow setZone, because an unknown timezone makes a valid date invalid.
+    if (!this.#date.isValid) {
+      if (this.#date.invalidReason === 'unsupported zone') {
+        throw new Error(`CronDate: invalid timezone: ${tz}`);
+      }
+      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
   }
 
@@ -137,7 +141,9 @@ export class CronDate {
    * Adds one day to the current CronDate.
    */
   addDay(): void {
-    this.#date = this.#date.plus({ days: 1 }).startOf('day');
+    // Start from midnight so the offset comes from the current day. A late wall-clock time can fall in a DST gap on the next day and roll into the day after.
+    const next = this.#date.startOf('day').plus({ days: 1 });
+    this.#date = next.hour === 0 && next.minute === 0 ? next : next.startOf('day');
   }
 
   /**
@@ -181,9 +187,11 @@ export class CronDate {
   /**
    * Subtracts one day from the current CronDate.
    * If the day is 1, it will subtract one month instead.
+   * Steps back from the start of the current day, so a DST gap late on the previous day
+   * cannot roll the result forward into the current day again.
    */
   subtractDay(): void {
-    this.#date = this.#date.minus({ days: 1 }).endOf('day').startOf('second');
+    this.#date = this.#date.startOf('day').minus({ seconds: 1 });
   }
 
   /**
@@ -624,6 +632,36 @@ export class CronDate {
 
     // Check if the current day is within 7 days of the end of the month
     return day > lastDay - 7;
+  }
+
+  /**
+   * Returns true if the day is the last business day (Monday to Friday) of
+   * the month, as matched by the `LW` day-of-month value.
+   * @returns {boolean}
+   */
+  isLastBusinessDayOfMonth(): boolean {
+    const weekday = this.getDay();
+    if (weekday === 0 || weekday === 6) {
+      return false;
+    }
+
+    const { day, month } = this.#date;
+    let lastDay: number;
+    if (month === 2) {
+      lastDay = DAYS_IN_MONTH[month - 1] - (CronDate.#isLeapYear(this.#date.year) ? 0 : 1);
+    } else {
+      lastDay = DAYS_IN_MONTH[month - 1];
+    }
+
+    // Every remaining day of the month after this one must be a weekend day
+    for (let offset = 1; day + offset <= lastDay; offset++) {
+      const remainingWeekday = (weekday + offset) % 7;
+      if (remainingWeekday !== 0 && remainingWeekday !== 6) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   /**

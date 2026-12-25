@@ -85,12 +85,22 @@ export class CronFieldCollection {
    * });
    */
   static from(base: CronFieldCollection, fields: CronFieldOverride): CronFieldCollection {
+    const month = this.resolveField(CronMonth, base.month, fields.month);
+    let dayOfMonth = this.resolveField(CronDayOfMonth, base.dayOfMonth, fields.dayOfMonth);
+    if (fields.month && !fields.dayOfMonth && dayOfMonth.isWildcard) {
+      // A parsed wildcard only contains the days of the original month (e.g. 1-29 for February).
+      const days = Array.from({ length: CronDayOfMonth.max }, (_, i) => (i + 1) as DayOfMonthRange);
+      dayOfMonth = CronDayOfMonth.fromMonth(month.values, days, {
+        rawValue: dayOfMonth.hasQuestionMarkChar ? '?' : '*',
+      });
+    }
+
     return new CronFieldCollection({
       second: this.resolveField(CronSecond, base.second, fields.second),
       minute: this.resolveField(CronMinute, base.minute, fields.minute),
       hour: this.resolveField(CronHour, base.hour, fields.hour),
-      dayOfMonth: this.resolveField(CronDayOfMonth, base.dayOfMonth, fields.dayOfMonth),
-      month: this.resolveField(CronMonth, base.month, fields.month),
+      dayOfMonth,
+      month,
       dayOfWeek: this.resolveField(CronDayOfWeek, base.dayOfWeek, fields.dayOfWeek),
     });
   }
@@ -163,7 +173,7 @@ export class CronFieldCollection {
     // of week combine with OR), so the day of month need not be reachable.
     // With several months, the expression is valid if the smallest day of
     // month fits in at least one of them.
-    if (!dayOfMonth.hasLastChar && dayOfWeek.isWildcard) {
+    if (!dayOfMonth.hasLastChar && !dayOfMonth.hasLastWeekdayChar && dayOfWeek.isWildcard) {
       const longestMonth = Math.max(...month.values.map((value) => CronMonth.daysInMonth[value - 1]));
       if (!(parseInt(dayOfMonth.values[0] as string, 10) <= longestMonth)) {
         throw new Error('Invalid explicit day of month definition');
@@ -255,7 +265,7 @@ export class CronFieldCollection {
       // If the current item is 'L' or 'W', push the current FieldRange to the output and
       // create a new FieldRange with the current item as the start.
       // 'L' and 'W' characters are special cases that need to be handled separately.
-      if (item === 'L' || item === 'W') {
+      if (item === 'L' || item === 'W' || item === 'LW') {
         output.push(current);
         output.push({ start: item, count: 1 });
         current = undefined;
@@ -391,8 +401,8 @@ export class CronFieldCollection {
     let values = field.values;
     if (field instanceof CronDayOfWeek) {
       max = 6;
-      const dayOfWeek = this.#dayOfWeek.values;
-      values = dayOfWeek[dayOfWeek.length - 1] === 7 ? dayOfWeek.slice(0, -1) : dayOfWeek;
+      // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
+      values = this.#dayOfWeek.values.filter((value) => value !== 7);
     }
     if (field instanceof CronDayOfMonth) {
       max = this.#month.values.length === 1 ? CronMonth.daysInMonth[this.#month.values[0] - 1] : field.max;

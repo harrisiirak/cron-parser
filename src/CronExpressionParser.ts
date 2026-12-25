@@ -23,6 +23,7 @@ export enum PredefinedExpressions {
   '@monthly' = '0 0 0 1 * *',
   '@weekly' = '0 0 0 * * 0',
   '@daily' = '0 0 0 * * *',
+  '@midnight' = '0 0 0 * * *',
   '@hourly' = '0 0 * * * *',
   '@minutely' = '0 * * * * *',
   '@secondly' = '* * * * * *',
@@ -106,8 +107,10 @@ export class CronExpressionParser {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
 
-    if (Object.hasOwn(PredefinedExpressions, expression)) {
-      expression = PredefinedExpressions[expression as keyof typeof PredefinedExpressions];
+    // The fields are read from the trimmed expression, so look up a predefined one the same way
+    const trimmed = expression?.trim();
+    if (trimmed && Object.hasOwn(PredefinedExpressions, trimmed)) {
+      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
     }
     const rawFields = CronExpressionParser.#getRawFields(expression, strict);
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
@@ -287,48 +290,57 @@ export class CronExpressionParser {
   ): string {
     const randomValue = rand();
     let count = 0;
-    return value.replace(/H(?:\((\d+)-(\d+)\))?(?:\/(\d+))?/g, (_, min, max, step) => {
-      // H(range)/step
-      if (min && max && step) {
-        const minNum = parseInt(min, 10);
-        const maxNum = parseInt(max, 10);
-        const stepNum = parseInt(step, 10);
+    // Only a whole list item (optionally with a range and/or step) stands for a hashed value
+    const parsed = value.replace(
+      /(^|,)H(?:\((\d+)-(\d+)\))?(?:\/(\d+))?(?=,|$)/g,
+      (_, separator: string, min, max, step) => {
+        // H(range)/step
+        if (min && max && step) {
+          const minNum = parseInt(min, 10);
+          const maxNum = parseInt(max, 10);
+          const stepNum = parseInt(step, 10);
 
-        if (stepNum <= 0) {
-          throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          if (stepNum <= 0) {
+            throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          }
+
+          const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+          count += Math.ceil((range.max - range.min + 1) / stepNum);
+          CronExpressionParser.#assertMaxFieldValues(field, count);
+          return `${separator}${CronExpressionParser.#hashedStep(randomValue, range.min, range.max, stepNum, field, strict)}`;
         }
+        // H(range)
+        else if (min && max) {
+          const minNum = parseInt(min, 10);
+          const maxNum = parseInt(max, 10);
 
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
-        count += Math.ceil((range.max - range.min + 1) / stepNum);
-        CronExpressionParser.#assertMaxFieldValues(field, count);
-        return CronExpressionParser.#hashedStep(randomValue, range.min, range.max, stepNum, field, strict);
-      }
-      // H(range)
-      else if (min && max) {
-        const minNum = parseInt(min, 10);
-        const maxNum = parseInt(max, 10);
-
-        const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
-        return String(CronExpressionParser.#hashedValue(randomValue, range.min, range.max));
-      }
-      // H/step
-      else if (step) {
-        const stepNum = parseInt(step, 10);
-
-        // Validate step
-        if (stepNum <= 0) {
-          throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, range.min, range.max)}`;
         }
+        // H/step
+        else if (step) {
+          const stepNum = parseInt(step, 10);
 
-        count += Math.ceil((constraints.max - constraints.min + 1) / stepNum);
-        CronExpressionParser.#assertMaxFieldValues(field, count);
-        return CronExpressionParser.#hashedStep(randomValue, constraints.min, constraints.max, stepNum, field, strict);
-      }
-      // H
-      else {
-        return String(CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max));
-      }
-    });
+          // Validate step
+          if (stepNum <= 0) {
+            throw new Error(`Invalid step: ${stepNum}, must be positive`);
+          }
+
+          count += Math.ceil((constraints.max - constraints.min + 1) / stepNum);
+          CronExpressionParser.#assertMaxFieldValues(field, count);
+          return `${separator}${CronExpressionParser.#hashedStep(randomValue, constraints.min, constraints.max, stepNum, field, strict)}`;
+        }
+        // H
+        else {
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max)}`;
+        }
+      },
+    );
+    // Any H left unexpanded was part of another token, such as 0H or HL
+    if (/H/.test(parsed)) {
+      throw new Error(`Invalid hashed value, got value: ${value}`);
+    }
+    return parsed;
   }
 
   /**
@@ -429,6 +441,10 @@ export class CronExpressionParser {
       return String(CronExpressionParser.#hashedValue(randomValue, min, max));
     }
 
+    if (field === CronUnit.DayOfWeek) {
+      return [...new Set(values.map((value) => value % 7))].join(',');
+    }
+
     return values.join(',');
   }
 
@@ -459,6 +475,10 @@ export class CronExpressionParser {
       } else {
         if (CronExpressionParser.#isValidConstraintChar(constraints, result)) {
           stack.push(result);
+        } else if (typeof result === 'string' && /[a-z]/i.test(result)) {
+          // e.g. `15W` in the day of month field: only `LW` is supported,
+          // and parseInt would otherwise silently read it as 15
+          throw new Error(`Constraint error, got value ${result} expected range ${constraints.min}-${constraints.max}`);
         } else {
           const v = parseInt(result.toString(), 10);
           const isValid = v >= constraints.min && v <= constraints.max;

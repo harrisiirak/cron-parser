@@ -2,9 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    branches: [master, v6]
   pull_request:
-    branches: [master]
+    branches: [master, v6]
 
 jobs:
   build:

@@ -95,7 +95,7 @@ describe('CronField', () => {
     test('should throw an error when a day of month L is qualified by a number', () => {
       const values: (number | string)[] = ['5L'];
       expect(() => new CronDayOfMonth(values as DayOfMonthRange[])).toThrow(
-        'CronDayOfMonth Validation error, got value 5L expected range 1-31 or chars L',
+        'CronDayOfMonth Validation error, got value 5L expected range 1-31 or chars L, LW',
       );
     });
   });

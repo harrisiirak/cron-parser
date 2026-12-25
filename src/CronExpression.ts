@@ -414,7 +414,8 @@ export class CronExpression {
     // Calculate if the current date matches the day of month and day of week fields.
     const matchedDOM =
       CronExpression.#matchSchedule(currentDate.getDate(), this.#fields.dayOfMonth.values) ||
-      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth());
+      (this.#fields.dayOfMonth.hasLastChar && currentDate.isLastDayOfMonth()) ||
+      (this.#fields.dayOfMonth.hasLastWeekdayChar && currentDate.isLastBusinessDayOfMonth());
     const nthDay = this.#fields.dayOfWeek.nthDay;
     const matchedDOW =
       (CronExpression.#matchSchedule(currentDate.getDay(), this.#fields.dayOfWeek.values) &&

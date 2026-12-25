@@ -1,5 +1,56 @@
 # Changelog
 
+## v5.12.0 - 2026-12-24
+
+### What's Changed
+* ci: support v6 prereleases by @harrisiirak in https://github.com/harrisiirak/cron-parser/pull/503
+* fix: Reject hashed H tokens embedded inside field values by @lucas-felicity in https://github.com/harrisiirak/cron-parser/pull/498
+* feat(parser): support the @midnight predefined expression by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/509
+* fix: keep wildcard days in sync with month overrides by @rajvveer in https://github.com/harrisiirak/cron-parser/pull/506
+* fix: do not skip the day before a DST change at 23:00 by @feliciovcm in https://github.com/harrisiirak/cron-parser/pull/482
+
+### New Contributors
+* @lucas-felicity made their first contribution in https://github.com/harrisiirak/cron-parser/pull/498
+* @rajvveer made their first contribution in https://github.com/harrisiirak/cron-parser/pull/506
+* @feliciovcm made their first contribution in https://github.com/harrisiirak/cron-parser/pull/482
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.11.0...v5.12.0
+
+## v5.11.0 - 2026-12-20
+
+### What's Changed
+* fix: do not loop in prev() when the previous day has a late-evening DST gap by @bardrop in https://github.com/harrisiirak/cron-parser/pull/485
+* docs: fix hashSeed example output in README by @imeerkhurram in https://github.com/harrisiirak/cron-parser/pull/497
+* fix: treat an empty hashSeed as a seed by @andrewstellman in https://github.com/harrisiirak/cron-parser/pull/500
+* fix: resolve a predefined expression with surrounding whitespace by @yuyongyan29-dev in https://github.com/harrisiirak/cron-parser/pull/494
+* fix: write Sunday once in stringify() when day of week has an L by @slaymed in https://github.com/harrisiirak/cron-parser/pull/496
+* fix(parser): dedupe Sunday alias for full-range hashed day-of-week step by @PStarH in https://github.com/harrisiirak/cron-parser/pull/491
+* feat: support LW (last weekday of month) in dayOfMonth by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/501
+
+### New Contributors
+* @bardrop made their first contribution in https://github.com/harrisiirak/cron-parser/pull/485
+* @imeerkhurram made their first contribution in https://github.com/harrisiirak/cron-parser/pull/497
+* @yuyongyan29-dev made their first contribution in https://github.com/harrisiirak/cron-parser/pull/494
+* @slaymed made their first contribution in https://github.com/harrisiirak/cron-parser/pull/496
+* @PStarH made their first contribution in https://github.com/harrisiirak/cron-parser/pull/491
+* @Blaxk-C137 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/501
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.10.7...v5.11.0
+
+## v5.10.7 - 2026-11-25
+
+### What's Changed
+* fix: handle times repeated by a fall-back in prev() and includesDate() by @spokodev in https://github.com/harrisiirak/cron-parser/pull/446
+* fix: accept ? as an unrestricted day field in strict mode by @Enesuygurs in https://github.com/harrisiirak/cron-parser/pull/474
+* fix: reject a month or day of week name that is not on its own by @simonkundrik in https://github.com/harrisiirak/cron-parser/pull/476
+* fix: bound plain H in dayOfMonth to valid days for the month by @EnesKartal in https://github.com/harrisiirak/cron-parser/pull/479
+
+### New Contributors
+* @Enesuygurs made their first contribution in https://github.com/harrisiirak/cron-parser/pull/474
+* @EnesKartal made their first contribution in https://github.com/harrisiirak/cron-parser/pull/479
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.10.6...v5.10.7
+
 ## v5.10.6 - 2026-11-14
 
 ### What's Changed
