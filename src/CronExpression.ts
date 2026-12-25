@@ -577,7 +577,8 @@ export class CronExpression {
     }
 
     this.#currentDate = currentDate;
-    return currentDate;
+    // Return a copy, so that changing the returned date does not move the iteration position
+    return new CronDate(currentDate);
   }
 
   /**

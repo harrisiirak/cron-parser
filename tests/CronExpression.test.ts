@@ -150,6 +150,26 @@ describe('CronExpression', () => {
     expect(next.toISOString()).toBe('2026-05-07T13:00:00.000Z');
   });
 
+  test('should not change the iteration when a date returned by next() is changed', () => {
+    const interval = CronExpressionParser.parse('0 * * * *', { currentDate: '2026-01-01T00:30:00.000Z', tz: 'UTC' });
+
+    const first = interval.next();
+    expect(first.toISOString()).toBe('2026-01-01T01:00:00.000Z');
+    first.addHour();
+
+    expect(interval.next().toISOString()).toBe('2026-01-01T02:00:00.000Z');
+  });
+
+  test('should not change the iteration when a date returned by prev() is changed', () => {
+    const interval = CronExpressionParser.parse('0 * * * *', { currentDate: '2026-01-01T02:30:00.000Z', tz: 'UTC' });
+
+    const first = interval.prev();
+    expect(first.toISOString()).toBe('2026-01-01T02:00:00.000Z');
+    first.setMinutes(30);
+
+    expect(interval.prev().toISOString()).toBe('2026-01-01T01:00:00.000Z');
+  });
+
   test('should return the string representation of the cron expression', () => {
     const cronExpression = new CronExpression(fields, options);
     expect(cronExpression.toString()).toBe('0 0 0 1 1 0');
@@ -828,11 +848,7 @@ describe('CronExpression', () => {
         date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
         results.push(date.toISOString());
       }
-      expect(results).toEqual([
-        '2024-03-30T14:00:00.000Z',
-        '2024-03-31T13:00:00.000Z',
-        '2024-04-01T13:00:00.000Z',
-      ]);
+      expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);
     });
   });
 
