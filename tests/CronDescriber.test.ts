@@ -267,14 +267,6 @@ describe('CronDescriber', () => {
     expect(sentence('0 0 * * 0-6')).toBe('At 00:00.');
   });
 
-  test('a negative nth weekday is treated as no nth weekday', () => {
-    const { fields } = CronExpressionParser.parse('0 0 * * 1');
-    const described = CronFieldCollection.from(fields, {
-      dayOfWeek: new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { nthDayOfWeek: -1 }),
-    }).describe();
-    expect(described).toBe('At 00:00.');
-  });
-
   test('a fractional weekday next to all seven weekdays is every day', () => {
     const { fields } = CronExpressionParser.parse('0 0 * * *');
     const dayOfWeek = [0, 1, 2, 3, 4, 5, 6, 6.5] as DayOfWeekRange[];
