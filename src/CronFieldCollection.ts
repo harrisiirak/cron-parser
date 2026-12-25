@@ -93,6 +93,8 @@ export class CronFieldCollection {
       dayOfMonth = CronDayOfMonth.fromMonth(month.values, days, {
         rawValue: dayOfMonth.hasQuestionMarkChar ? '?' : '*',
       });
+    } else if (fields.month && !fields.dayOfMonth) {
+      dayOfMonth = dayOfMonth.forMonth(month.values);
     }
 
     return new CronFieldCollection({

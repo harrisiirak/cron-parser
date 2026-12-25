@@ -379,6 +379,27 @@ describe('CronFieldCollection', () => {
       expect(march.stringify()).toBe('0 0 1-29 3 *');
     });
 
+    test('restores an explicit day removed from April when replacing it with January', () => {
+      const april = CronExpressionParser.parse('0 0 30,31 4 *', { tz: 'UTC' }).fields;
+      const january = CronFieldCollection.from(april, { month: [1] });
+
+      expect(april.dayOfMonth.values).toEqual([30]);
+      expect(january.dayOfMonth.values).toEqual([30, 31]);
+      expect(january.stringify()).toBe('0 0 30,31 1 *');
+      expect(
+        CronExpression.fieldsToExpression(january, { currentDate: '2024-01-30T00:00:00Z', tz: 'UTC' })
+          .next()
+          .toISOString(),
+      ).toBe('2024-01-31T00:00:00.000Z');
+    });
+
+    test('keeps the explicit day field when the replacement month adds no days', () => {
+      const april = CronExpressionParser.parse('0 0 30,31 4 *', { tz: 'UTC' }).fields;
+
+      expect(CronFieldCollection.from(april, { month: [6] }).dayOfMonth).toBe(april.dayOfMonth);
+      expect(CronFieldCollection.from(base, { month: [3] }).dayOfMonth).toBe(base.dayOfMonth);
+    });
+
     test('should use provided CronField instances', () => {
       const newHour = new CronHour([15]);
       const newMinute = new CronMinute([30]);
