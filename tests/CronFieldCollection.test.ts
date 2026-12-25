@@ -319,6 +319,31 @@ describe('CronFieldCollection', () => {
       ]);
     });
 
+    test('with a last-weekday value', () => {
+      const result = CronFieldCollection.compactField([1, 2, 3, '5L']);
+      expect(result).toEqual([
+        { start: 1, end: 3, count: 3, step: 1 },
+        { start: '5L', count: 1 },
+      ]);
+    });
+
+    test('with a last-weekday value after a pair', () => {
+      const result = CronFieldCollection.compactField([0, 1, '5L']);
+      expect(result).toEqual([
+        { start: 0, count: 1 },
+        { start: 1, count: 1 },
+        { start: '5L', count: 1 },
+      ]);
+    });
+
+    test('with a pair before a plain L', () => {
+      const result = CronFieldCollection.compactField([0, 1, 'L']);
+      expect(result).toEqual([
+        { start: 0, end: 1, count: 2, step: 1 },
+        { start: 'L', count: 1 },
+      ]);
+    });
+
     test('with chars and range (v3)', () => {
       const result = CronFieldCollection.compactField([1, 2, 3, 'L', 'W']);
       expect(result).toEqual([
@@ -407,10 +432,10 @@ describe('CronFieldCollection', () => {
     });
 
     test('should handle special characters (L)', () => {
-      const dayOfWeek: (number | string)[] = ['5L'];
+      const dayOfWeek: DayOfWeekRange[] = ['5L'];
       const result = CronFieldCollection.from(base, {
         dayOfMonth: ['L'],
-        dayOfWeek: dayOfWeek as DayOfWeekRange[],
+        dayOfWeek,
       });
       expect(result.dayOfMonth).not.toBe(base.dayOfMonth);
       expect(result.dayOfMonth.values).toEqual(['L']);
@@ -420,7 +445,7 @@ describe('CronFieldCollection', () => {
     });
 
     test('should throw when day of week is a standalone L', () => {
-      expect(() => CronFieldCollection.from(base, { dayOfWeek: ['L'] })).toThrow(
+      expect(() => CronFieldCollection.from(base, { dayOfWeek: ['L'] as unknown as DayOfWeekRange[] })).toThrow(
         'CronDayOfWeek Validation error, unexpected standalone L',
       );
     });

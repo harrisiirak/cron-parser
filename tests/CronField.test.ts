@@ -72,16 +72,19 @@ describe('CronField', () => {
     });
 
     test('should throw an error when day of week is a standalone L', () => {
-      expect(() => new CronDayOfWeek(['L'])).toThrow('CronDayOfWeek Validation error, unexpected standalone L');
+      expect(() => new CronDayOfWeek(['L'] as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, unexpected standalone L',
+      );
     });
 
     test('should throw an error when day of week contains a standalone L in a list', () => {
-      expect(() => new CronDayOfWeek([1, 'L'])).toThrow('CronDayOfWeek Validation error, unexpected standalone L');
+      expect(() => new CronDayOfWeek([1, 'L'] as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, unexpected standalone L',
+      );
     });
 
     test('should accept a day of week L qualified by a weekday', () => {
-      const values: (number | string)[] = ['5L'];
-      const field = new CronDayOfWeek(values as DayOfWeekRange[]);
+      const field = new CronDayOfWeek(['5L']);
       expect(field.values).toEqual(['5L']);
     });
 

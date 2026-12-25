@@ -1,7 +1,5 @@
-import type { CronChars } from './fields';
-
 export type FieldRange = {
-  start: number | CronChars;
+  start: number | string;
   count: number;
   end?: number;
   step?: number;
@@ -14,10 +12,10 @@ export class FieldRangeCompactor {
   /**
    * Groups sorted field values into evenly stepped ranges.
    *
-   * @param {(number | CronChars)[]} input - Sorted field values, which may include L, W and LW.
+   * @param {(number | string)[]} input - Sorted field values, which may include L, W, LW and last-weekday forms such as 5L.
    * @returns {FieldRange[]} The ranges, in the order of the input.
    */
-  static compact(input: (number | CronChars)[]): FieldRange[] {
+  static compact(input: (number | string)[]): FieldRange[] {
     if (input.length === 0) {
       return [];
     }
@@ -37,11 +35,21 @@ export class FieldRangeCompactor {
       const prevItem = arr[i - 1] || current.start;
       const nextItem = arr[i + 1];
 
-      // If the current item is 'L' or 'W', push the current FieldRange to the output and
-      // create a new FieldRange with the current item as the start.
-      // 'L' and 'W' characters are special cases that need to be handled separately.
-      if (item === 'L' || item === 'W' || item === 'LW') {
-        output.push(current);
+      // String values ('L', 'W', 'LW' and last-weekday forms such as '5L') are
+      // special cases: flush the current FieldRange to the output and push the
+      // string as its own FieldRange. Before a last-weekday value, a two-value
+      // range is flushed as two single values, as a trailing pair is below, so
+      // [0, 1, '5L'] stringifies as '0,1,5L' rather than '0-1,5L'.
+      if (typeof item === 'string') {
+        if (current.count === 2 && item !== 'L' && item !== 'W' && item !== 'LW') {
+          output.push({ start: current.start, count: 1 });
+          output.push({
+            start: current.end ?? /* istanbul ignore next - a count of 2 always sets end */ prevItem,
+            count: 1,
+          });
+        } else {
+          output.push(current);
+        }
         output.push({ start: item, count: 1 });
         current = undefined;
         return;

@@ -7,7 +7,6 @@ import {
   CronDayOfWeek,
   CronField,
   SerializedCronField,
-  CronChars,
 } from './fields';
 import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
 import { CronDescriber } from './CronDescriber';
@@ -237,11 +236,11 @@ export class CronFieldCollection {
   /**
    * Groups sorted field values into evenly stepped ranges.
    *
-   * @param {(number | CronChars)[]} input - The cron fields values
+   * @param {(number | string)[]} input - The cron fields values
    * @static
    * @returns {FieldRange[]} The compacted cron fields
    */
-  static compactField(input: (number | CronChars)[]): FieldRange[] {
+  static compactField(input: (number | string)[]): FieldRange[] {
     return FieldRangeCompactor.compact(input);
   }
 

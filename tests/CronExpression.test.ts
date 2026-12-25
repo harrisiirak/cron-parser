@@ -623,6 +623,13 @@ describe('CronExpression', () => {
       expect(str).toEqual(expected);
     });
 
+    test('stringify cron expression with a pair of weekdays and a last weekday', () => {
+      const expected = '0 0 * * 0,1,5L';
+      const interval = CronExpressionParser.parse(expected, {});
+      expect(interval.stringify()).toEqual(expected);
+      expect(CronExpression.fieldsToExpression(interval.fields).stringify()).toEqual(expected);
+    });
+
     test('stringify cron expression with multiple weekday, two of them with an L', () => {
       const expected = '0 0 0 * * 1L,5L';
       const interval = CronExpressionParser.parse(expected, {});
