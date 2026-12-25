@@ -551,7 +551,9 @@ export class CronDate {
    */
   setMinutes(m: number): void {
     if (m !== this.#date.minute) {
-      this.#date = this.#date.plus({ minutes: m - this.#date.minute });
+      this.#date = DateTime.fromMillis(this.#date.valueOf() + (m - this.#date.minute) * 60_000, {
+        zone: this.#date.zone,
+      });
     }
   }
 
