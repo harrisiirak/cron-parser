@@ -169,7 +169,7 @@ const interval = CronExpressionParser.parse('0 0 * * *', options);
 
 ```typescript
 const options = {
-  currentDate: '2023-12-31T00:00:00Z',
+  currentDate: '2024-01-01T00:00:00Z',
   endDate: '2024-01-01T00:00:00Z', // Very close end date
 };
 

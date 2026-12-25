@@ -1494,7 +1494,7 @@ describe('CronExpressionParser', () => {
     test('endDate: 0 is applied as the upper bound', () => {
       const interval = CronExpressionParser.parse('0 0 * * *', { endDate: 0, currentDate: DAY, tz: 'UTC' });
 
-      expect(() => interval.next()).toThrow('Out of the time span range');
+      expect(() => interval.next()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
     });
   });
 
