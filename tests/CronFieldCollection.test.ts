@@ -438,6 +438,15 @@ describe('CronFieldCollection', () => {
       expect(CronExpressionParser.parse(result.stringify(true), options).next().toISOString()).toEqual(sunday);
     });
 
+    test('should reject a typed array input', () => {
+      expect(() => new CronDayOfWeek(new Uint8Array([7]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+      expect(() => new CronDayOfWeek(new Uint8Array([0]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+    });
+
     test('should throw when day of week is a standalone L', () => {
       expect(() => CronFieldCollection.from(base, { dayOfWeek: ['L'] })).toThrow(
         'CronDayOfWeek Validation error, unexpected standalone L',
