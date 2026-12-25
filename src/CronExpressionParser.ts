@@ -622,7 +622,7 @@ export class CronExpressionParser {
     if (atoms.length <= 1) {
       return { dayOfWeek: atoms[0] };
     }
-    const matches = val.match(/([,\-/L])/);
+    const matches = val.match(/([,\-/L*?])/);
     if (matches !== null) {
       throw new Error(
         `Constraint error, invalid dayOfWeek \`#\` and \`${matches?.[0]}\` special characters are incompatible`,
