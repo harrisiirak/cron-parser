@@ -79,6 +79,16 @@ describe('CronField', () => {
       expect(() => new CronDayOfWeek([1, 'L'])).toThrow('CronDayOfWeek Validation error, unexpected standalone L');
     });
 
+    test.each([1.5, 6, -1])('should reject invalid nthDayOfWeek %s', (nthDayOfWeek) => {
+      expect(() => new CronDayOfWeek([1], { nthDayOfWeek })).toThrow(
+        `CronDayOfWeek Validation error, invalid nthDayOfWeek ${nthDayOfWeek}, expected 1-5`,
+      );
+    });
+
+    test.each([0, 1, 5])('should accept nthDayOfWeek %s', (nthDayOfWeek) => {
+      expect(new CronDayOfWeek([1], { nthDayOfWeek }).nthDay).toBe(nthDayOfWeek);
+    });
+
     test('should accept a day of week L qualified by a weekday', () => {
       const values: (number | string)[] = ['5L'];
       const field = new CronDayOfWeek(values as DayOfWeekRange[]);
