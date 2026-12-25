@@ -47,6 +47,8 @@ npm install cron-parser
 | `#`       | Nth day of month          | `0 0 * * 1#1` (first Monday of month)                                  |
 | `H`       | Randomized value          | `H * * * *` (every n minute where n is randomly picked within [0, 59]) |
 
+The value after `#` must be a decimal integer from 1 to 5, specifying the occurrence of the weekday within the month.
+
 ### Predefined Expressions
 
 | Expression  | Description                               | Equivalent      |

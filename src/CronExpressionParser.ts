@@ -622,17 +622,16 @@ export class CronExpressionParser {
     if (atoms.length <= 1) {
       return { dayOfWeek: atoms[0] };
     }
-    const nthValue = +atoms[atoms.length - 1];
     const matches = val.match(/([,\-/L])/);
     if (matches !== null) {
       throw new Error(
         `Constraint error, invalid dayOfWeek \`#\` and \`${matches?.[0]}\` special characters are incompatible`,
       );
     }
-    if (!(atoms.length <= 2 && !isNaN(nthValue) && nthValue >= 1 && nthValue <= 5)) {
+    if (atoms.length > 2 || !/^0*[1-5]$/.test(atoms[1])) {
       throw new Error('Constraint error, invalid dayOfWeek occurrence number (#)');
     }
-    return { dayOfWeek: atoms[0], nthDayOfWeek: nthValue };
+    return { dayOfWeek: atoms[0], nthDayOfWeek: +atoms[1] };
   }
 
   /**
