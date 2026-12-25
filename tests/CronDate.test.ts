@@ -207,6 +207,17 @@ describe('CronDate', () => {
     expect(date2.getSeconds()).toEqual(59);
   });
 
+  test('subtractHour moves before a spring-forward gap that lands mid-hour', () => {
+    // Pacific/Chatham jumps from 02:45 (+12:45) to 03:45 (+13:45) at 2026-09-26T14:00:00Z.
+    const atEndOfHour = new CronDate(new Date('2026-09-26T14:14:59.000Z'), 'Pacific/Chatham');
+    atEndOfHour.subtractHour();
+    expect(atEndOfHour.toISOString()).toBe('2026-09-26T13:59:59.000Z');
+
+    const atTransition = new CronDate(new Date('2026-09-26T14:00:00.000Z'), 'Pacific/Chatham');
+    atTransition.subtractHour();
+    expect(atTransition.toISOString()).toBe('2026-09-26T13:59:59.000Z');
+  });
+
   test('subtractDay should succeed', () => {
     const date1 = new CronDate(new Date('2020-12-30T01:59:59.000-00:00'), 'UTC');
     date1.subtractDay();
