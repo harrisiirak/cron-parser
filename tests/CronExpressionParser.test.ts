@@ -336,6 +336,17 @@ describe('CronExpressionParser', () => {
       },
     );
 
+    test.each([
+      ['*#2', '*'],
+      ['?#2', '?'],
+      ['1#*', '*'],
+      ['1#?', '?'],
+    ])('cannot combine wildcard and # occurrence special characters - %s', (value, char) => {
+      expect(() => CronExpressionParser.parse(`0 0 0 ? * ${value}`)).toThrow(
+        `Constraint error, invalid dayOfWeek \`#\` and \`${char}\` special characters are incompatible`,
+      );
+    });
+
     test('invalid characters test - dot', () => {
       const expression = '0 0 0 ? * 1.2#2';
       expect(() => CronExpressionParser.parse(expression)).toThrow('Invalid characters, got value: 1.2');
