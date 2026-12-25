@@ -34,7 +34,6 @@ export class CronExpression {
   #options: CronExpressionOptions;
   readonly #tz?: string;
   readonly #initialDate: CronDate;
-  readonly #initialDateWasClamped: boolean;
   #currentDate: CronDate;
   #hasReturnedDate = false;
   readonly #startDate: CronDate | null;
@@ -55,19 +54,8 @@ export class CronExpression {
     this.#startDate = options.startDate != null ? new CronDate(options.startDate, this.#tz) : null;
     this.#endDate = options.endDate != null ? new CronDate(options.endDate, this.#tz) : null;
 
-    // Without a currentDate or startDate this is the current time, which the range limits as well
-    let initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
-    let wasClamped = false;
-    if (this.#startDate && initialDate.getTime() < this.#startDate.getTime()) {
-      initialDate = this.#startDate;
-      wasClamped = true;
-    } else if (this.#endDate && initialDate.getTime() > this.#endDate.getTime()) {
-      initialDate = this.#endDate;
-      wasClamped = true;
-    }
-
-    this.#initialDateWasClamped = wasClamped;
-    this.#initialDate = initialDate;
+    // Without a currentDate or startDate this is the current time
+    this.#initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
     this.#currentDate = this.#initialDate;
     this.#fields = fields;
   }
@@ -328,7 +316,7 @@ export class CronExpression {
   }
 
   /**
-   * Reset the iterator to a new date or its initial date after applying the configured range.
+   * Reset the iterator to a new date or its initial date.
    * @param {Date | CronDate} [newDate] - Optional new date to reset to. If not provided, it will reset to the initial date.
    * @memberof CronExpression
    * @public
@@ -556,23 +544,16 @@ export class CronExpression {
    */
   #findSchedule(reverse = false): CronDate {
     const dateMathVerb: DateMathOp = reverse ? DateMathOp.Subtract : DateMathOp.Add;
-    const currentDate = new CronDate(this.#currentDate);
-    const startTimestamp = currentDate.getTime();
+    const startTimestamp = this.#currentDate.getTime();
 
-    // An unclamped initial bound is inclusive. A clamped bound is only
-    // inclusive inward; a returned occurrence must not be emitted again.
-    const excludeBound =
-      this.#hasReturnedDate || (this.#initialDateWasClamped && this.#currentDate === this.#initialDate);
-    if (
-      (!reverse &&
-        this.#endDate &&
-        (startTimestamp > this.#endDate.getTime() || (excludeBound && startTimestamp === this.#endDate.getTime()))) ||
-      (reverse &&
-        this.#startDate &&
-        (startTimestamp < this.#startDate.getTime() || (excludeBound && startTimestamp === this.#startDate.getTime())))
-    ) {
-      throw new Error(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+    // Outside the range, start from the bound when searching towards it
+    let searchFrom = this.#currentDate;
+    if (!reverse && this.#startDate && startTimestamp < this.#startDate.getTime()) {
+      searchFrom = this.#startDate;
+    } else if (reverse && this.#endDate && startTimestamp > this.#endDate.getTime()) {
+      searchFrom = this.#endDate;
     }
+    const currentDate = new CronDate(searchFrom);
 
     if (currentDate.getMilliseconds() > 0) {
       currentDate.setMilliseconds(0);

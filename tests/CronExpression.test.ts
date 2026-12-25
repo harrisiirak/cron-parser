@@ -401,6 +401,40 @@ describe('CronExpression', () => {
       expect(step).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
     });
 
+    test.each([
+      { currentDate: '2023-01-01T00:00:00Z', reverse: false },
+      { currentDate: '2025-01-01T00:00:00Z', reverse: true },
+    ])('should return the only date when startDate equals endDate (reverse: $reverse)', ({ currentDate, reverse }) => {
+      const bound = '2024-01-01T00:00:00.000Z';
+      const interval = CronExpressionParser.parse('0 0 * * *', {
+        currentDate,
+        startDate: bound,
+        endDate: bound,
+        tz: 'UTC',
+      });
+
+      expect(reverse ? interval.hasNext() : interval.hasPrev()).toBe(false);
+      expect((reverse ? interval.prev() : interval.next()).toISOString()).toBe(bound);
+      expect(interval.hasNext()).toBe(false);
+      expect(interval.hasPrev()).toBe(false);
+    });
+
+    test('should move into the range after a reset to a date outside it', () => {
+      const interval = CronExpressionParser.parse('0 0 * * *', {
+        startDate: '2024-01-01T00:00:00Z',
+        endDate: '2024-01-03T00:00:00Z',
+        tz: 'UTC',
+      });
+
+      interval.reset(new Date('2023-12-01T00:00:00Z'));
+      expect(interval.hasPrev()).toBe(false);
+      expect(interval.next().toISOString()).toBe('2024-01-01T00:00:00.000Z');
+
+      interval.reset(new Date('2024-02-01T00:00:00Z'));
+      expect(interval.hasNext()).toBe(false);
+      expect(interval.prev().toISOString()).toBe('2024-01-03T00:00:00.000Z');
+    });
+
     test('should retain the current date when it is within the bounds', () => {
       const cronExpression = new CronExpression(fields, {
         ...options,
