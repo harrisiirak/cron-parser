@@ -324,6 +324,17 @@ describe('CronExpression', () => {
       expect(prevDate.toISOString()).toBe('2021-01-31T00:00:00.000Z');
     });
 
+    test('should clamp the default current date to endDate when endDate is in the past', () => {
+      const cronExpression = new CronExpression(fields, { endDate: '2022-01-01T00:00:00Z' });
+
+      expect(cronExpression.hasNext()).toBe(false);
+      expect(cronExpression.hasPrev()).toBe(true);
+      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+
+      cronExpression.reset();
+      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+    });
+
     test('should retain the current date when it is within the bounds', () => {
       const cronExpression = new CronExpression(fields, {
         ...options,
