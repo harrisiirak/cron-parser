@@ -340,10 +340,10 @@ describe('CronExpression', () => {
 
       expect(cronExpression.hasNext()).toBe(false);
       expect(cronExpression.hasPrev()).toBe(true);
-      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+      expect(cronExpression.prev().toISOString()).toBe('2022-01-01T00:00:00.000Z');
 
       cronExpression.reset();
-      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+      expect(cronExpression.prev().toISOString()).toBe('2022-01-01T00:00:00.000Z');
     });
 
     test.each([
@@ -887,7 +887,9 @@ describe('CronExpression', () => {
       let date = new Date('2024-03-30T01:00:00Z');
       const results: string[] = [];
       for (let i = 0; i < 3; i++) {
-        date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
+        // 1 ms past the last run, so that run is not returned again
+        const currentDate = new Date(date.getTime() + 1);
+        date = CronExpressionParser.parse(expression, { currentDate, tz: 'America/Nuuk' }).next().toDate();
         results.push(date.toISOString());
       }
       expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);

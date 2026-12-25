@@ -359,6 +359,7 @@ describe('CronFieldCollection', () => {
       const march = CronFieldCollection.from(february, { month: [3] });
       const schedule = CronExpression.fieldsToExpression(march, { currentDate: '2024-03-29T00:00:00Z', tz: 'UTC' });
 
+      expect(schedule.next().toISOString()).toBe('2024-03-29T00:00:00.000Z');
       expect(schedule.next().toISOString()).toBe('2024-03-30T00:00:00.000Z');
       expect(schedule.next().toISOString()).toBe('2024-03-31T00:00:00.000Z');
       expect(march.stringify()).toBe(`0 0 ${wildcard} 3 *`);

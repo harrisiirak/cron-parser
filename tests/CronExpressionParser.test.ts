@@ -2565,6 +2565,7 @@ describe('CronExpressionParser', () => {
       };
 
       const interval = CronExpressionParser.parse('0 0 1,LW * *', options);
+      expect(interval.next().getDate()).toBe(30);
       expect(interval.next().getDate()).toBe(1);
       expect(interval.next().getDate()).toBe(30);
       expect(interval.stringify()).toBe('0 0 1,LW * *');
