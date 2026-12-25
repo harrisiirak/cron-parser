@@ -141,6 +141,8 @@ try {
 
 The library provides handling of date ranges with automatic adjustment of the `currentDate`:
 
+The first `next()` or `prev()` call includes `currentDate` when it falls exactly on a scheduled second. Later calls advance past the last returned occurrence. Calling `reset()` starts inclusive iteration again from the reset date.
+
 **startDate as fallback**: If `currentDate` is not provided but `startDate` is, the `startDate` will be used as the `currentDate`.
 
 ```typescript
@@ -167,7 +169,7 @@ const interval = CronExpressionParser.parse('0 0 * * *', options);
 
 ```typescript
 const options = {
-  currentDate: '2023-12-31T00:00:00Z',
+  currentDate: '2024-01-01T00:00:00Z',
   endDate: '2024-01-01T00:00:00Z', // Very close end date
 };
 

@@ -35,6 +35,7 @@ export class CronExpression {
   readonly #tz?: string;
   readonly #initialDate: CronDate;
   #currentDate: CronDate;
+  #hasReturnedDate = false;
   readonly #startDate: CronDate | null;
   readonly #endDate: CronDate | null;
   readonly #fields: CronFieldCollection;
@@ -53,15 +54,8 @@ export class CronExpression {
     this.#startDate = options.startDate != null ? new CronDate(options.startDate, this.#tz) : null;
     this.#endDate = options.endDate != null ? new CronDate(options.endDate, this.#tz) : null;
 
-    // Without a currentDate or startDate this is the current time, which the range limits as well
-    let initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
-    if (this.#startDate && initialDate.getTime() < this.#startDate.getTime()) {
-      initialDate = this.#startDate;
-    } else if (this.#endDate && initialDate.getTime() > this.#endDate.getTime()) {
-      initialDate = this.#endDate;
-    }
-
-    this.#initialDate = initialDate;
+    // Without a currentDate or startDate this is the current time
+    this.#initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
     this.#currentDate = this.#initialDate;
     this.#fields = fields;
   }
@@ -258,6 +252,7 @@ export class CronExpression {
    */
   hasNext(): boolean {
     const current = this.#currentDate;
+    const hasReturnedDate = this.#hasReturnedDate;
 
     try {
       this.#findSchedule();
@@ -266,6 +261,7 @@ export class CronExpression {
       return false;
     } finally {
       this.#currentDate = current;
+      this.#hasReturnedDate = hasReturnedDate;
     }
   }
 
@@ -277,6 +273,7 @@ export class CronExpression {
    */
   hasPrev(): boolean {
     const current = this.#currentDate;
+    const hasReturnedDate = this.#hasReturnedDate;
 
     try {
       this.#findSchedule(true);
@@ -285,6 +282,7 @@ export class CronExpression {
       return false;
     } finally {
       this.#currentDate = current;
+      this.#hasReturnedDate = hasReturnedDate;
     }
   }
 
@@ -318,13 +316,14 @@ export class CronExpression {
   }
 
   /**
-   * Reset the iterator to a new date or its initial date after applying the configured range.
+   * Reset the iterator to a new date or its initial date.
    * @param {Date | CronDate} [newDate] - Optional new date to reset to. If not provided, it will reset to the initial date.
    * @memberof CronExpression
    * @public
    */
   reset(newDate?: Date | CronDate): void {
     this.#currentDate = newDate ? new CronDate(newDate, this.#tz) : this.#initialDate;
+    this.#hasReturnedDate = false;
   }
 
   /**
@@ -545,8 +544,16 @@ export class CronExpression {
    */
   #findSchedule(reverse = false): CronDate {
     const dateMathVerb: DateMathOp = reverse ? DateMathOp.Subtract : DateMathOp.Add;
-    const currentDate = new CronDate(this.#currentDate);
-    const startTimestamp = currentDate.getTime();
+    const startTimestamp = this.#currentDate.getTime();
+
+    // Outside the range, start from the bound when searching towards it
+    let searchFrom = this.#currentDate;
+    if (!reverse && this.#startDate && startTimestamp < this.#startDate.getTime()) {
+      searchFrom = this.#startDate;
+    } else if (reverse && this.#endDate && startTimestamp > this.#endDate.getTime()) {
+      searchFrom = this.#endDate;
+    }
+    const currentDate = new CronDate(searchFrom);
 
     if (currentDate.getMilliseconds() > 0) {
       currentDate.setMilliseconds(0);
@@ -579,7 +586,7 @@ export class CronExpression {
         continue;
       }
 
-      if (startTimestamp === currentDate.getTime()) {
+      if (this.#hasReturnedDate && startTimestamp === currentDate.getTime()) {
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Second, this.#fields.hour.values.length);
         continue;
       }
@@ -590,6 +597,7 @@ export class CronExpression {
       throw new Error(LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE);
     }
 
+    this.#hasReturnedDate = true;
     this.#currentDate = currentDate;
     return currentDate;
   }

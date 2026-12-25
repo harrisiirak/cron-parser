@@ -36,13 +36,13 @@ describe('CronExpression', () => {
   test('should return the next scheduled date', () => {
     const cronExpression = new CronExpression(fields, options);
     const nextDate = cronExpression.next();
-    expect(nextDate.toISOString()).toBe('2023-01-08T00:00:00.000Z');
+    expect(nextDate.toISOString()).toBe('2023-01-01T00:00:00.000Z');
   });
 
   test('should return the previous scheduled date', () => {
     const cronExpression = new CronExpression(fields, options);
     const prevDate = cronExpression.prev();
-    expect(prevDate.toISOString()).toBe('2022-01-30T00:00:00.000Z');
+    expect(prevDate.toISOString()).toBe('2023-01-01T00:00:00.000Z');
   });
 
   test('should return true if there is a next scheduled date within bounds', () => {
@@ -53,6 +53,7 @@ describe('CronExpression', () => {
   test('should return false if there is no next scheduled date within bounds', () => {
     const cronExpression = new CronExpression(fields, {
       ...options,
+      currentDate: new Date('2023-01-02T00:00:00Z'),
       endDate: new Date('2023-01-02T00:00:00Z'),
     });
     expect(cronExpression.hasNext()).toBe(false);
@@ -80,11 +81,11 @@ describe('CronExpression', () => {
     const newDate = new Date('2023-01-01T00:00:00Z');
 
     let nextDate = cronExpression.next().toISOString();
-    expect(nextDate).toBe('2023-01-08T00:00:00.000Z');
+    expect(nextDate).toBe('2023-01-01T00:00:00.000Z');
 
     cronExpression.reset(newDate);
     nextDate = cronExpression.next().toISOString();
-    expect(nextDate).toBe('2023-01-08T00:00:00.000Z');
+    expect(nextDate).toBe('2023-01-01T00:00:00.000Z');
   });
 
   test('should reset to startDate when no currentDate was provided', () => {
@@ -132,9 +133,11 @@ describe('CronExpression', () => {
 
     it.reset(first);
     const second = it.next().toDate();
+    expect(second.toISOString()).toBe('2026-05-06T02:00:00.000Z');
     // After reset, next() should still be anchored in Australia/Melbourne.
     // 15:00 Melbourne = 05:00 UTC.
-    expect(second.toISOString()).toBe('2026-05-06T05:00:00.000Z');
+    const third = it.next().toDate();
+    expect(third.toISOString()).toBe('2026-05-06T05:00:00.000Z');
   });
 
   test('should preserve timezone after reset with explicit new date (issue #406)', () => {
@@ -278,19 +281,74 @@ describe('CronExpression', () => {
     });
   });
 
-  describe('iteration exclusivity', () => {
-    test('when currentDate is exactly on a schedule, returns the next occurrence', () => {
+  describe('iteration inclusivity', () => {
+    test('when currentDate is exactly on a schedule, returns the current date first', () => {
       const interval = CronExpressionParser.parse('0 0 9 * * *', {
         currentDate: new Date('2023-01-01T09:00:00.000Z'),
       });
-      expect(interval.next().toISOString()).toBe('2023-01-02T09:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('2023-01-01T09:00:00.000Z');
     });
 
-    test('when currentDate is exactly on a schedule, returns the previous occurrence', () => {
+    test('when currentDate is exactly on a schedule, prev returns the current date first', () => {
       const interval = CronExpressionParser.parse('0 0 9 * * *', {
         currentDate: new Date('2023-01-01T09:00:00.000Z'),
       });
-      expect(interval.prev().toISOString()).toBe('2022-12-31T09:00:00.000Z');
+      expect(interval.prev().toISOString()).toBe('2023-01-01T09:00:00.000Z');
+    });
+
+    test('should not repeat currentDate on later next() calls', () => {
+      const interval = CronExpressionParser.parse('0 12 * * *', {
+        tz: 'UTC',
+        currentDate: new Date('2020-02-19T12:00:00Z'),
+      });
+      expect(interval.next().toISOString()).toBe('2020-02-19T12:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('2020-02-20T12:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('2020-02-21T12:00:00.000Z');
+    });
+
+    test('should not repeat currentDate on later prev() calls', () => {
+      const interval = CronExpressionParser.parse('0 12 * * *', {
+        tz: 'UTC',
+        currentDate: new Date('2020-02-19T12:00:00Z'),
+      });
+      expect(interval.prev().toISOString()).toBe('2020-02-19T12:00:00.000Z');
+      expect(interval.prev().toISOString()).toBe('2020-02-18T12:00:00.000Z');
+    });
+
+    test('should still return currentDate first after hasNext()', () => {
+      const interval = CronExpressionParser.parse('0 12 * * *', {
+        tz: 'UTC',
+        currentDate: new Date('2020-02-19T12:00:00Z'),
+      });
+      expect(interval.hasNext()).toBe(true);
+      expect(interval.next().toISOString()).toBe('2020-02-19T12:00:00.000Z');
+    });
+
+    test('should still return currentDate first after hasPrev()', () => {
+      const interval = CronExpressionParser.parse('0 12 * * *', {
+        tz: 'UTC',
+        currentDate: new Date('2020-02-19T12:00:00Z'),
+      });
+      expect(interval.hasPrev()).toBe(true);
+      expect(interval.prev().toISOString()).toBe('2020-02-19T12:00:00.000Z');
+      expect(interval.hasPrev()).toBe(true);
+      expect(interval.prev().toISOString()).toBe('2020-02-18T12:00:00.000Z');
+    });
+
+    test('should not include currentDate on the later pass of a repeated hour when the hour is restricted', () => {
+      const currentDate = new Date('2024-11-03T06:30:00Z'); // the second 01:30
+      const interval = CronExpressionParser.parse('30 1 * * *', { currentDate, tz: 'America/New_York' });
+
+      expect(interval.includesDate(currentDate)).toBe(false);
+      expect(interval.next().toISOString()).toBe('2024-11-04T06:30:00.000Z');
+    });
+
+    test('should include currentDate on the later pass of a repeated hour when the hour is a wildcard', () => {
+      const currentDate = new Date('2024-11-03T06:30:00Z'); // the second 01:30
+      const interval = CronExpressionParser.parse('30 * * * *', { currentDate, tz: 'America/New_York' });
+
+      expect(interval.includesDate(currentDate)).toBe(true);
+      expect(interval.next().toISOString()).toBe('2024-11-03T06:30:00.000Z');
     });
   });
 
@@ -301,7 +359,7 @@ describe('CronExpression', () => {
       });
 
       const nextDate = cronExpression.next();
-      expect(nextDate.toISOString()).toBe('2022-01-02T00:00:00.000Z');
+      expect(nextDate.toISOString()).toBe('2022-01-01T00:00:00.000Z');
     });
 
     test('should clamp currentDate to startDate when currentDate is before startDate', () => {
@@ -311,7 +369,7 @@ describe('CronExpression', () => {
       });
 
       const nextDate = cronExpression.next();
-      expect(nextDate.toISOString()).toBe('2022-01-02T00:00:00.000Z');
+      expect(nextDate.toISOString()).toBe('2022-01-01T00:00:00.000Z');
     });
 
     test('should clamp currentDate to endDate when currentDate is after endDate', () => {
@@ -321,7 +379,7 @@ describe('CronExpression', () => {
       });
 
       const prevDate = cronExpression.prev();
-      expect(prevDate.toISOString()).toBe('2021-01-31T00:00:00.000Z');
+      expect(prevDate.toISOString()).toBe('2022-01-01T00:00:00.000Z');
     });
 
     test('should clamp the default current date to endDate when endDate is in the past', () => {
@@ -329,10 +387,72 @@ describe('CronExpression', () => {
 
       expect(cronExpression.hasNext()).toBe(false);
       expect(cronExpression.hasPrev()).toBe(true);
-      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+      expect(cronExpression.prev().toISOString()).toBe('2022-01-01T00:00:00.000Z');
 
       cronExpression.reset();
-      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+      expect(cronExpression.prev().toISOString()).toBe('2022-01-01T00:00:00.000Z');
+    });
+
+    test('should return a currentDate equal to endDate once from next()', () => {
+      const currentDate = '2020-02-19T12:00:00.000Z';
+      const interval = CronExpressionParser.parse('0 12 * * *', { currentDate, endDate: currentDate, tz: 'UTC' });
+
+      expect(interval.next().toISOString()).toBe(currentDate);
+      expect(interval.hasNext()).toBe(false);
+      expect(() => interval.next()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+    });
+
+    test('should return a currentDate equal to startDate once from prev()', () => {
+      const currentDate = '2020-02-19T12:00:00.000Z';
+      const interval = CronExpressionParser.parse('0 12 * * *', { currentDate, startDate: currentDate, tz: 'UTC' });
+
+      expect(interval.prev().toISOString()).toBe(currentDate);
+      expect(interval.hasPrev()).toBe(false);
+      expect(() => interval.prev()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+    });
+
+    test('should return the only date of a single-date range from next() when currentDate is before it', () => {
+      const bound = '2024-01-01T00:00:00.000Z';
+      const interval = CronExpressionParser.parse('0 0 * * *', {
+        currentDate: '2023-01-01T00:00:00Z',
+        startDate: bound,
+        endDate: bound,
+        tz: 'UTC',
+      });
+
+      expect(interval.next().toISOString()).toBe(bound);
+      expect(interval.hasNext()).toBe(false);
+      expect(interval.hasPrev()).toBe(false);
+    });
+
+    test('should return the only date of a single-date range from prev() when currentDate is after it', () => {
+      const bound = '2024-01-01T00:00:00.000Z';
+      const interval = CronExpressionParser.parse('0 0 * * *', {
+        currentDate: '2025-01-01T00:00:00Z',
+        startDate: bound,
+        endDate: bound,
+        tz: 'UTC',
+      });
+
+      expect(interval.prev().toISOString()).toBe(bound);
+      expect(interval.hasNext()).toBe(false);
+      expect(interval.hasPrev()).toBe(false);
+    });
+
+    test('should move into the range after a reset to a date outside it', () => {
+      const interval = CronExpressionParser.parse('0 0 * * *', {
+        startDate: '2024-01-01T00:00:00Z',
+        endDate: '2024-01-03T00:00:00Z',
+        tz: 'UTC',
+      });
+
+      interval.reset(new Date('2023-12-01T00:00:00Z'));
+      expect(interval.hasPrev()).toBe(false);
+      expect(interval.next().toISOString()).toBe('2024-01-01T00:00:00.000Z');
+
+      interval.reset(new Date('2024-02-01T00:00:00Z'));
+      expect(interval.hasNext()).toBe(false);
+      expect(interval.prev().toISOString()).toBe('2024-01-03T00:00:00.000Z');
     });
 
     test('should retain the current date when it is within the bounds', () => {
@@ -349,7 +469,7 @@ describe('CronExpression', () => {
     test('should throw an error if the current date is after end date', () => {
       const cronExpression = new CronExpression(fields, {
         ...options,
-        currentDate: '2022-01-01T00:00:00Z',
+        currentDate: '2022-01-02T00:00:00Z',
         endDate: '2022-01-01T00:00:00Z',
       });
 
@@ -359,7 +479,7 @@ describe('CronExpression', () => {
     test('should throw an error if the current date is before start date', () => {
       const cronExpression = new CronExpression(fields, {
         ...options,
-        currentDate: '2022-01-01T00:00:00Z',
+        currentDate: '2021-12-31T00:00:00Z',
         startDate: '2022-01-01T00:00:00Z',
       });
       expect(() => cronExpression.prev()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
@@ -821,7 +941,9 @@ describe('CronExpression', () => {
       let date = new Date('2024-03-30T01:00:00Z');
       const results: string[] = [];
       for (let i = 0; i < 3; i++) {
-        date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
+        // 1 ms past the last run, so that run is not returned again
+        const currentDate = new Date(date.getTime() + 1);
+        date = CronExpressionParser.parse(expression, { currentDate, tz: 'America/Nuuk' }).next().toDate();
         results.push(date.toISOString());
       }
       expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);
