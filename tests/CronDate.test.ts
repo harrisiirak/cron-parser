@@ -567,9 +567,15 @@ describe('CronDate', () => {
       expect(() => new CronDate(undefined, 'Foo/Bar')).toThrow('CronDate: invalid timezone: Foo/Bar');
     });
 
-    test('NaN as the date means now', () => {
+    test('NaN and empty-string dates are rejected instead of meaning now', () => {
+      expect(() => new CronDate(NaN, 'utc')).toThrow('CronDate: unhandled timestamp: NaN');
+      expect(() => new CronDate('', 'utc')).toThrow('CronDate: unhandled timestamp: ');
+    });
+
+    test('null and undefined as the date mean now', () => {
       jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
-      expect(new CronDate(NaN, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
+      expect(new CronDate(undefined, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
+      expect(new CronDate(null as unknown as undefined, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
     });
 
     test('a copy of a system zone date keeps the system zone when tz names it', () => {
