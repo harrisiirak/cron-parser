@@ -880,6 +880,76 @@ describe('CronExpression', () => {
     });
   });
 
+  describe('DST handling - prev() across partial-hour spring-forward gaps', () => {
+    // Pacific/Chatham jumps from 02:45 (+12:45) to 03:45 (+13:45) on 2026-09-27.
+    test.each([
+      ['0 0 * * *', '2026-09-27T00:00:00Z', '2026-09-26T11:15:00.000Z'],
+      ['30 2 * * *', '2026-09-27T00:00:00Z', '2026-09-26T13:45:00.000Z'],
+      ['0 3 * * *', '2026-09-27T00:00:00Z', '2026-09-25T14:15:00.000Z'],
+      ['45 2 * * *', '2026-09-27T00:00:00Z', '2026-09-25T14:00:00.000Z'],
+    ])('Pacific/Chatham: %s steps back cleanly without looping', (expression, currentDate, expected) => {
+      const interval = CronExpressionParser.parse(expression, { currentDate, tz: 'Pacific/Chatham' });
+      expect(interval.prev().toISOString()).toBe(expected);
+    });
+
+    test('Pacific/Chatham: */20 steps back across the 02:45-03:45 gap without skipping existing minutes', () => {
+      const interval = CronExpressionParser.parse('*/20 * * * *', {
+        currentDate: '2026-09-26T14:20:00Z',
+        tz: 'Pacific/Chatham',
+      });
+      expect(interval.take(-3).map((d) => d.toISOString())).toEqual([
+        '2026-09-26T14:15:00.000Z',
+        '2026-09-26T13:55:00.000Z',
+        '2026-09-26T13:35:00.000Z',
+      ]);
+    });
+
+    // Australia/Lord_Howe jumps from 02:00 (+10:30) to 02:30 (+11:00) on 2026-10-04.
+    test.each([
+      ['0 2 * * *', '2026-10-04T00:00:00Z', '2026-10-02T15:30:00.000Z'],
+      ['0,45 1,2 * * *', '2026-10-03T15:35:00Z', '2026-10-03T15:15:00.000Z'],
+    ])('Australia/Lord_Howe: %s steps back cleanly without looping', (expression, currentDate, expected) => {
+      const interval = CronExpressionParser.parse(expression, { currentDate, tz: 'Australia/Lord_Howe' });
+      expect(interval.prev().toISOString()).toBe(expected);
+    });
+
+    // America/Caracas jumped from 02:30 (-04:30) to 03:00 (-04:00) on 2016-05-01.
+    test('America/Caracas: prev() does not loop when a schedule minute falls in the truncated end of an hour', () => {
+      const skippedOnly = CronExpressionParser.parse('45 2 * * *', {
+        currentDate: '2016-05-01T12:00:00Z',
+        tz: 'America/Caracas',
+      });
+      expect(skippedOnly.prev().toISOString()).toBe('2016-04-30T07:15:00.000Z');
+
+      const earlierMinuteInHour = CronExpressionParser.parse('15,45 2 * * *', {
+        currentDate: '2016-05-01T12:00:00Z',
+        tz: 'America/Caracas',
+      });
+      expect(earlierMinuteInHour.prev().toISOString()).toBe('2016-05-01T06:45:00.000Z');
+
+      const stepAcross = CronExpressionParser.parse('30 3 * * *', {
+        currentDate: '2016-05-01T12:00:00Z',
+        tz: 'America/Caracas',
+      });
+      expect([stepAcross.prev(), stepAcross.prev()].map((d) => d.toISOString())).toEqual([
+        '2016-05-01T07:30:00.000Z',
+        '2016-04-30T08:00:00.000Z',
+      ]);
+    });
+
+    // Asia/Pyongyang jumped from 23:30 (+08:30) on 2018-05-04 to 00:00 (+09:00) on 2018-05-05.
+    test('Asia/Pyongyang: prev() steps back across a midnight-aligned half-hour spring-forward gap', () => {
+      const interval = CronExpressionParser.parse('30 0 * * *', {
+        currentDate: '2018-05-05T12:00:00Z',
+        tz: 'Asia/Pyongyang',
+      });
+      expect([interval.prev(), interval.prev()].map((d) => d.toISOString())).toEqual([
+        '2018-05-04T15:30:00.000Z',
+        '2018-05-03T16:00:00.000Z',
+      ]);
+    });
+  });
+
   describe('DST handling - Europe/Rome (Spring Forward)', () => {
     const baseOptions = {
       currentDate: new Date('2025-03-29T00:00:00Z'),

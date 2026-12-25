@@ -195,7 +195,15 @@ export class CronDate {
    * If the hour is 0, it will subtract one day instead.
    */
   subtractHour(): void {
-    this.#date = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    const previous = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    if (previous.toMillis() < this.#date.toMillis()) {
+      this.#date = previous;
+      return;
+    }
+
+    // A spring-forward gap landing mid-hour (e.g. Pacific/Chatham 02:45 -> 03:45) causes
+    // endOf('hour') to roll forward across the gap; land on the last second before the change.
+    this.#moveBeforeOffsetChange(3_600_000);
   }
 
   /**
@@ -378,6 +386,27 @@ export class CronDate {
   }
 
   /**
+   * Moves the date to the last second before an offset change within the preceding `lookbackMs`.
+   *
+   * @param {number} lookbackMs - Span in milliseconds known to cross the offset change
+   * @private
+   */
+  #moveBeforeOffsetChange(lookbackMs: number): void {
+    const { zone, offset } = this.#date;
+    let earlier = Math.floor((this.#date.toMillis() - lookbackMs) / 1000);
+    let later = Math.floor(this.#date.toMillis() / 1000);
+    while (later - earlier > 1) {
+      const middle = Math.floor((earlier + later) / 2);
+      if (zone.offset(middle * 1000) === offset) {
+        later = middle;
+      } else {
+        earlier = middle;
+      }
+    }
+    this.#date = DateTime.fromMillis(earlier * 1000, { zone });
+  }
+
+  /**
    * Primarily for internal use.
    * Moves the later occurrence of a repeated local time to the last second before the backward offset change.
    *
@@ -389,18 +418,7 @@ export class CronDate {
       return false;
     }
 
-    const { zone, offset } = this.#date;
-    let earlier = Math.floor((this.#date.toMillis() - shift * 60_000) / 1000);
-    let later = Math.floor(this.#date.toMillis() / 1000);
-    while (later - earlier > 1) {
-      const middle = Math.floor((earlier + later) / 2);
-      if (zone.offset(middle * 1000) === offset) {
-        later = middle;
-      } else {
-        earlier = middle;
-      }
-    }
-    this.#date = DateTime.fromMillis(earlier * 1000, { zone });
+    this.#moveBeforeOffsetChange(shift * 60_000);
     return true;
   }
 
