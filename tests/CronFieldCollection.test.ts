@@ -426,6 +426,27 @@ describe('CronFieldCollection', () => {
       );
     });
 
+    test('should treat a 7 on its own as Sunday', () => {
+      const options = { currentDate: '2024-03-09T00:00:00Z', tz: 'UTC' };
+      const weekly = CronExpressionParser.parse('0 9 * * 1', options);
+      const result = CronFieldCollection.from(weekly.fields, { dayOfWeek: [7] });
+      expect(result.dayOfWeek.values).toEqual([0]);
+      expect(result.stringify(true)).toEqual('0 0 9 * * 0');
+
+      const sunday = '2024-03-10T09:00:00.000Z';
+      expect(CronExpression.fieldsToExpression(result, options).next().toISOString()).toEqual(sunday);
+      expect(CronExpressionParser.parse(result.stringify(true), options).next().toISOString()).toEqual(sunday);
+    });
+
+    test('should reject a typed array input', () => {
+      expect(() => new CronDayOfWeek(new Uint8Array([7]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+      expect(() => new CronDayOfWeek(new Uint8Array([0]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+    });
+
     test('should throw when day of week is a standalone L', () => {
       expect(() => CronFieldCollection.from(base, { dayOfWeek: ['L'] })).toThrow(
         'CronDayOfWeek Validation error, unexpected standalone L',
