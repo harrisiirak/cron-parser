@@ -252,6 +252,19 @@ describe('CronExpressionParser', () => {
       expect(fields.dayOfWeek.values).toEqual([1, 2, 3, 6]);
     });
 
+    test('sunday at the end of a named range is day 7', () => {
+      const values = (expression: string) => CronExpressionParser.parse(expression).fields.dayOfWeek.values;
+      expect(values('0 0 * * MON-SUN')).toEqual(values('0 0 * * 1-7'));
+      expect(values('0 0 * * FRI-SUN')).toEqual(values('0 0 * * 5-7'));
+      expect(values('0 0 * * sat-sun')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * 6-SUN')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * MON-SUN/2')).toEqual(values('0 0 * * 1-7/2'));
+      // A range starting on Sunday still means Sunday only
+      expect(values('0 0 * * SUN-SUN')).toEqual([0]);
+      expect(values('0 0 * * 0-SUN')).toEqual([0]);
+      expect(values('0 0 * * SUN-TUE')).toEqual([0, 1, 2]);
+    });
+
     test.each([
       ['0 12 * * SUN6', 'SUN6'],
       ['0 12 * * 6SUN', '6SUN'],

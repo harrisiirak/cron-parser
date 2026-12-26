@@ -238,6 +238,17 @@ export class CronExpressionParser {
         if (/[a-z\d/]/i.test(value.charAt(offset - 1)) || /^(?!L(?![a-z\d]))[a-z\d]/i.test(value.slice(offset + 3))) {
           throw new Error(`Invalid alias, got value: ${value}`);
         }
+        // Sunday is both 0 and 7. At the end of a range starting on
+        // Monday to Saturday it is 7, so MON-SUN and FRI-SUN mean the
+        // same as 1-7 and 5-7 instead of an invalid 1-0 or 5-0 range.
+        // SUN-SUN and 0-SUN keep 0, so they still mean Sunday only.
+        if (
+          field === CronUnit.DayOfWeek &&
+          match === 'sun' &&
+          /(?:^|,)(?:[1-6]|mon|tue|wed|thu|fri|sat)-$/i.test(value.slice(0, offset))
+        ) {
+          return '7';
+        }
         return replacer.toString();
       });
     }
