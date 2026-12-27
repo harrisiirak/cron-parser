@@ -441,6 +441,41 @@ describe('CronFieldCollection', () => {
       expect(result.stringify(true)).toEqual('0 0 12 L 1 5L');
     });
 
+    test('should treat a 7 on its own as Sunday', () => {
+      const options = { currentDate: '2024-03-09T00:00:00Z', tz: 'UTC' };
+      const weekly = CronExpressionParser.parse('0 9 * * 1', options);
+      const result = CronFieldCollection.from(weekly.fields, { dayOfWeek: [7] });
+      expect(result.dayOfWeek.values).toEqual([0]);
+      expect(result.stringify(true)).toEqual('0 0 9 * * 0');
+
+      const sunday = '2024-03-10T09:00:00.000Z';
+      expect(CronExpression.fieldsToExpression(result, options).next().toISOString()).toEqual(sunday);
+      expect(CronExpressionParser.parse(result.stringify(true), options).next().toISOString()).toEqual(sunday);
+    });
+
+    test('should treat a 7 next to other days as Sunday, and not as a second one', () => {
+      const values = (dayOfWeek: (number | string)[]) => new CronDayOfWeek(dayOfWeek as DayOfWeekRange[]).values;
+      expect(values([1, 7])).toEqual([0, 1]);
+      expect(values([1, 7, '3L'])).toEqual([0, 1, '3L']);
+      expect(values([0, 7])).toEqual([0, 7]);
+      expect(values([0, 1, 2, 3, 4, 5, 6, 7])).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+      const options = { currentDate: '2024-03-09T00:00:00Z', tz: 'UTC' };
+      const weekly = CronExpressionParser.parse('0 9 * * 1', options);
+      const result = CronFieldCollection.from(weekly.fields, { dayOfWeek: [1, 7] });
+      const runs = CronExpression.fieldsToExpression(result, options).take(3);
+      expect(runs.map((run) => run.toISOString()?.slice(0, 10))).toEqual(['2024-03-10', '2024-03-11', '2024-03-17']);
+    });
+
+    test('should reject a typed array input', () => {
+      expect(() => new CronDayOfWeek(new Uint8Array([7]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+      expect(() => new CronDayOfWeek(new Uint8Array([0]) as unknown as DayOfWeekRange[])).toThrow(
+        'CronDayOfWeek Validation error, values is not an array',
+      );
+    });
+
     test('should throw when day of week is a standalone L', () => {
       expect(() => CronFieldCollection.from(base, { dayOfWeek: ['L'] })).toThrow(
         'CronDayOfWeek Validation error, unexpected standalone L',

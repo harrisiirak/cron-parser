@@ -75,17 +75,17 @@ describe('CronStringifier', () => {
     expect(stringify('0 0 * * 1#2')).toBe('0 0 * * 1#2');
   });
 
-  test('a 7 is left out of the day of week', () => {
+  test('a 7 is written as Sunday', () => {
     const { fields } = CronExpressionParser.parse('0 0 * * *');
     const collection = CronFieldCollection.from(fields, { dayOfWeek: [1, 7] });
-    expect(new CronStringifier(collection).stringify()).toBe('0 0 * * 1');
+    expect(new CronStringifier(collection).stringify()).toBe('0 0 * * 0,1');
   });
 
-  test('a 7 is left out of the day of week when a last weekday follows it', () => {
+  test('a 7 is written as Sunday when a last weekday follows it', () => {
     const { fields } = CronExpressionParser.parse('0 0 * * *');
     const withLast = [1, 7, '3L'] as unknown as DayOfWeekRange[];
     const collection = CronFieldCollection.from(fields, { dayOfWeek: withLast });
-    expect(new CronStringifier(collection).stringify()).toBe('0 0 * * 1,3L');
+    expect(new CronStringifier(collection).stringify()).toBe('0 0 * * 0,1,3L');
   });
 
   test('seconds are written when asked for', () => {
@@ -184,9 +184,9 @@ describe('CronStringifier', () => {
     expect(fields.stringifyField(new CronDayOfWeek(lastFriday))).toBe('5L');
   });
 
-  test('a day of week from outside the collection leaves out a 7', () => {
+  test('a day of week from outside the collection writes a 7 as Sunday', () => {
     const { fields } = CronExpressionParser.parse('0 0 * * 1-5');
-    expect(fields.stringifyField(new CronDayOfWeek([1, 7]))).toBe('1');
+    expect(fields.stringifyField(new CronDayOfWeek([1, 7]))).toBe('0,1');
   });
 
   test('seconds are kept by default when the input had them', () => {
