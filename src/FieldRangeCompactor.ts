@@ -1,5 +1,9 @@
+import type { CronChars, DayOfWeekLast } from './fields/types';
+
+export type FieldRangeValue = number | CronChars | DayOfWeekLast;
+
 export type FieldRange = {
-  start: number | string;
+  start: FieldRangeValue;
   count: number;
   end?: number;
   step?: number;
@@ -12,10 +16,10 @@ export class FieldRangeCompactor {
   /**
    * Groups sorted field values into evenly stepped ranges.
    *
-   * @param {(number | string)[]} input - Sorted field values, which may include L, W, LW and last-weekday forms such as 5L.
+   * @param {readonly FieldRangeValue[]} input - Sorted field values, which may include L, W, LW and last-weekday forms such as 5L.
    * @returns {FieldRange[]} The ranges, in the order of the input.
    */
-  static compact(input: (number | string)[]): FieldRange[] {
+  static compact(input: readonly FieldRangeValue[]): FieldRange[] {
     if (input.length === 0) {
       return [];
     }

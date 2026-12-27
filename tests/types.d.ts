@@ -1,5 +1,5 @@
 import { expectAssignable, expectNotAssignable } from 'tsd';
-import { DayOfMonthRange, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src';
+import { DayOfMonthRange, DayOfWeekLast, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src';
 import { Months } from '../src/CronExpressionParser';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -79,6 +79,12 @@ expectAssignable<DayOfWeekRange>('7L');
 expectNotAssignable<DayOfWeekRange>('L');
 expectNotAssignable<DayOfWeekRange>('8L');
 expectNotAssignable<DayOfWeekRange>('l');
+
+// Assert that DayOfWeekLast is only the last-weekday forms
+expectAssignable<DayOfWeekLast>('5L');
+expectNotAssignable<DayOfWeekLast>('L');
+expectNotAssignable<DayOfWeekLast>('8L');
+expectNotAssignable<DayOfWeekLast>(5);
 
 // Assert the MonthsEnum
 expectAssignable<keyof typeof Months>('jan');
