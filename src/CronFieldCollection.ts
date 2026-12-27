@@ -87,7 +87,7 @@ export class CronFieldCollection {
   static from(base: CronFieldCollection, fields: CronFieldOverride): CronFieldCollection {
     const month = this.resolveField(CronMonth, base.month, fields.month);
     let dayOfMonth = this.resolveField(CronDayOfMonth, base.dayOfMonth, fields.dayOfMonth);
-    if (fields.month && !fields.dayOfMonth && dayOfMonth.isWildcard) {
+    if ((fields.month || fields.dayOfMonth) && dayOfMonth.isWildcard) {
       // A parsed wildcard only contains the days of the original month (e.g. 1-29 for February).
       const days = Array.from({ length: CronDayOfMonth.max }, (_, i) => (i + 1) as DayOfMonthRange);
       dayOfMonth = CronDayOfMonth.fromMonth(month.values, days, {
