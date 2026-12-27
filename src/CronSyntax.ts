@@ -443,10 +443,11 @@ export class CronSyntax {
   }
 
   /**
-   * Tells whether a value is a plain object, as opposed to `null`, an array or another kind of object.
+   * Tells whether a value is a plain object, as opposed to `null`, an array or another kind of object. An object from
+   * another realm, such as an iframe or a `vm` context, is plain too.
    *
    * @param {unknown} value - Value to check.
-   * @returns {boolean} `true` for an object whose prototype is `Object.prototype` or `null`.
+   * @returns {boolean} `true` for an object with no prototype, or whose prototype has no prototype of its own.
    * @private
    */
   static #isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -454,6 +455,6 @@ export class CronSyntax {
       return false;
     }
     const prototype: unknown = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
+    return prototype === null || Object.getPrototypeOf(prototype) === null;
   }
 }

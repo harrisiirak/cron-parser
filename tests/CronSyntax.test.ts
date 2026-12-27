@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import {
@@ -155,6 +156,16 @@ describe('resolving a syntax', () => {
     const definition = Object.freeze({ extends: 'crontab', allow: Object.freeze(['secondsField'] as const) });
     expect(allowed(definition)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB]);
   });
+
+  test('a definition from another realm works', () => {
+    const definition = runInNewContext("({ extends: 'crontab', allow: ['secondsField'] })") as CronSyntaxOption;
+    expect(allowed(definition)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB]);
+  });
+
+  test('a definition without a prototype works', () => {
+    const definition = Object.assign(Object.create(null) as object, { allow: ['stepValues'] }) as CronSyntaxOption;
+    expect(allowed(definition)).toEqual([CronSyntaxFeature.StepValues]);
+  });
 });
 
 describe('a wrong syntax option', () => {
@@ -170,6 +181,23 @@ describe('a wrong syntax option', () => {
 
   test('an array is a wrong option', () => {
     expect(() => CronSyntax.from(['crontab'] as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('an array from another realm is a wrong option', () => {
+    expect(() => CronSyntax.from(runInNewContext("['crontab']") as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('a class instance is a wrong option', () => {
+    class Definition {}
+    expect(() => CronSyntax.from(new Definition() as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('a date is a wrong option', () => {
+    expect(() => CronSyntax.from(new Date() as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('a map is a wrong option', () => {
+    expect(() => CronSyntax.from(new Map() as never)).toThrow(WRONG_OPTION);
   });
 
   test('an unknown name is a wrong option', () => {
