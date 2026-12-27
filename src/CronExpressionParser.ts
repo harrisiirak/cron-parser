@@ -333,7 +333,7 @@ export class CronExpressionParser {
           const maxNum = parseInt(max, 10);
 
           const range = CronExpressionParser.#hashedRange(minNum, maxNum, constraints, field, strict);
-          return `${separator}${CronExpressionParser.#hashedValue(randomValue, range.min, range.max)}`;
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, range.min, range.max, field)}`;
         }
         // H/step
         else if (step) {
@@ -350,7 +350,7 @@ export class CronExpressionParser {
         }
         // H
         else {
-          return `${separator}${CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max)}`;
+          return `${separator}${CronExpressionParser.#hashedValue(randomValue, constraints.min, hashedMax ?? constraints.max, field)}`;
         }
       },
     );
@@ -366,10 +366,20 @@ export class CronExpressionParser {
    * @param {number} randomValue - The seeded random value in [0, 1).
    * @param {number} min - Lowest value that may be picked.
    * @param {number} max - Highest value that may be picked.
+   * @param {CronUnit} field - The field being parsed, used to count Sunday once in day of week.
    * @private
    */
-  static #hashedValue(randomValue: number, min: number, max: number): number {
-    return Math.floor(randomValue * (max - min + 1)) + min;
+  static #hashedValue(randomValue: number, min: number, max: number, field: CronUnit): number {
+    const position = randomValue * (max - min + 1);
+    const value = Math.floor(position) + min;
+
+    // 0 and 7 are both Sunday, so 0-7 would pick it twice as often as any other day. Spread the
+    // draws that land on 7 over the whole week, which leaves every other seed on the same day.
+    if (field === CronUnit.DayOfWeek && min === 0 && value === 7) {
+      return Math.floor((position - 7) * 7);
+    }
+
+    return value;
   }
 
   /**
@@ -456,7 +466,7 @@ export class CronExpressionParser {
     }
 
     if (values.length === 0) {
-      return String(CronExpressionParser.#hashedValue(randomValue, min, max));
+      return String(CronExpressionParser.#hashedValue(randomValue, min, max, field));
     }
 
     if (field === CronUnit.DayOfWeek) {

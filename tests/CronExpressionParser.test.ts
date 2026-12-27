@@ -2905,20 +2905,20 @@ describe('CronExpressionParser', () => {
           { expression: '* * H * * *', expected: '* * 15 * * *' },
           { expression: '* * * H * *', expected: '* * * 12 * *' },
           { expression: '* * * * H *', expected: '* * * * 8 *' },
-          { expression: '* * * * * H', expected: '* * * * * 0' },
+          { expression: '* * * * * H', expected: '* * * * * 2' },
           { expression: 'H H * * * *', expected: '5 34 * * * *' },
           { expression: '* H H * * *', expected: '* 34 15 * * *' },
           { expression: '* * H H * *', expected: '* * 15 12 * *' },
           { expression: '* * * H H *', expected: '* * * 12 8 *' },
-          { expression: '* * * * H H', expected: '* * * * 8 0' },
-          { expression: 'H H H H H H', expected: '5 34 15 12 8 0' },
+          { expression: '* * * * H H', expected: '* * * * 8 2' },
+          { expression: 'H H H H H H', expected: '5 34 15 12 8 2' },
           { expression: 'H/5 * * * * *', expected: '*/5 * * * * *' },
           { expression: 'H(10-20) * * * *', expected: '0 16 * * * *' },
           { expression: 'H(0-29)/10 * * * *', expected: '0 5,15,25 * * * *' },
           { expression: 'H(5-10)/3 * * * * *', expected: '6,9 * * * * *' },
           { expression: '0 0 0 H/2 * *', expected: '0 0 0 2-30/2 * *' },
           { expression: '* H H(9-20)/3 * * 1-5', expected: '* 34 10-19/3 * * 1-5' },
-          { expression: '* * * * * H#1', expected: '* * * * * 0#1' },
+          { expression: '* * * * * H#1', expected: '* * * * * 2#1' },
         ];
 
         for (const { expression, expected } of expressions) {
@@ -2968,6 +2968,42 @@ describe('CronExpressionParser', () => {
         const parsed = CronExpressionParser.parse('0 0 H * *', { hashSeed: 'F00D' });
         expect(parsed.fields.dayOfMonth.values).toEqual([12]);
         expect(parsed.stringify()).toBe('0 0 12 * *');
+      });
+
+      test.each(['0 0 * * H', '0 0 * * H(0-7)', '0 0 * * H#1'])(
+        'picks every day of the week equally often for %s',
+        (expression) => {
+          const counts = new Array(7).fill(0);
+          for (let i = 0; i < 7000; i++) {
+            const { values } = CronExpressionParser.parse(expression, { hashSeed: `job-${i}` }).fields.dayOfWeek;
+            counts[values[0] as number]++;
+          }
+          for (const count of counts) {
+            expect(count).toBeGreaterThan(850);
+            expect(count).toBeLessThan(1150);
+          }
+        },
+      );
+
+      test.each([
+        ['job-1', 0],
+        ['job-6', 1],
+        ['job-7', 2],
+        ['job-0', 3],
+        ['job-3', 4],
+        ['job-25', 5],
+        ['job-9', 6],
+      ])('keeps the same day of the week for 0 0 * * H as before with seed %s', (hashSeed, expected) => {
+        expect(CronExpressionParser.parse('0 0 * * H', { hashSeed }).fields.dayOfWeek.values).toEqual([expected]);
+      });
+
+      test('still picks Sunday for a hashed range that reaches it only as 7', () => {
+        const days = new Set<unknown>();
+        for (let i = 0; i < 100; i++) {
+          const { values } = CronExpressionParser.parse('0 0 * * H(5-7)', { hashSeed: `job-${i}` }).fields.dayOfWeek;
+          days.add(values[0]);
+        }
+        expect(days).toEqual(new Set([0, 5, 6]));
       });
     });
   });
