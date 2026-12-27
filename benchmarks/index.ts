@@ -35,7 +35,10 @@ ${'-'.repeat(50)}\n\n`;
       console.log(`\nPattern: ${input.pattern}`);
       console.log(`Description: ${input.description}`);
     }
-    await parseAndBenchMarkExpression(input.pattern, iterations, samples, outputFile);
+    if (input.tz) {
+      console.log(`Timezone: ${input.tz}`);
+    }
+    await parseAndBenchMarkExpression(input.pattern, iterations, samples, outputFile, input.tz, input.label);
   }
 
   printSummary();

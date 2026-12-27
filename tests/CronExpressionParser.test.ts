@@ -252,6 +252,19 @@ describe('CronExpressionParser', () => {
       expect(fields.dayOfWeek.values).toEqual([1, 2, 3, 6]);
     });
 
+    test('sunday at the end of a named range is day 7', () => {
+      const values = (expression: string) => CronExpressionParser.parse(expression).fields.dayOfWeek.values;
+      expect(values('0 0 * * MON-SUN')).toEqual(values('0 0 * * 1-7'));
+      expect(values('0 0 * * FRI-SUN')).toEqual(values('0 0 * * 5-7'));
+      expect(values('0 0 * * sat-sun')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * 6-SUN')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * MON-SUN/2')).toEqual(values('0 0 * * 1-7/2'));
+      // A range starting on Sunday still means Sunday only
+      expect(values('0 0 * * SUN-SUN')).toEqual([0]);
+      expect(values('0 0 * * 0-SUN')).toEqual([0]);
+      expect(values('0 0 * * SUN-TUE')).toEqual([0, 1, 2]);
+    });
+
     test.each([
       ['0 12 * * SUN6', 'SUN6'],
       ['0 12 * * 6SUN', '6SUN'],
@@ -834,7 +847,7 @@ describe('CronExpressionParser', () => {
     const interval = CronExpressionParser.parse('* * * * * *', options);
     const intervals = interval.take(10);
     for (const [index, next] of intervals.entries()) {
-      expect(next.getSeconds()).toEqual(index + 1);
+      expect(next.getSeconds()).toEqual(index);
     }
   });
 
@@ -846,9 +859,9 @@ describe('CronExpressionParser', () => {
 
     const interval = CronExpressionParser.parse('*/20 * * * * *', options);
     const intervals = interval.take(3);
-    expect(intervals[0].getSeconds()).toEqual(20);
-    expect(intervals[1].getSeconds()).toEqual(40);
-    expect(intervals[2].getSeconds()).toEqual(0);
+    expect(intervals[0].getSeconds()).toEqual(0);
+    expect(intervals[1].getSeconds()).toEqual(20);
+    expect(intervals[2].getSeconds()).toEqual(40);
   });
 
   test('using non-standard second field (range)', () => {
@@ -1474,19 +1487,19 @@ describe('CronExpressionParser', () => {
     test('currentDate: 0 starts from the epoch instead of the system time', () => {
       const interval = CronExpressionParser.parse('0 0 * * *', { currentDate: 0, tz: 'UTC' });
 
-      expect(interval.next().toISOString()).toBe('1970-01-02T00:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('1970-01-01T00:00:00.000Z');
     });
 
     test('startDate: 0 is applied as the lower bound', () => {
       const interval = CronExpressionParser.parse('0 0 * * *', { startDate: 0, currentDate: -2 * DAY, tz: 'UTC' });
 
-      expect(interval.next().toISOString()).toBe('1970-01-02T00:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('1970-01-01T00:00:00.000Z');
     });
 
     test('startDate: 0 is used as currentDate when none is given', () => {
       const interval = CronExpressionParser.parse('0 0 * * *', { startDate: 0, tz: 'UTC' });
 
-      expect(interval.next().toISOString()).toBe('1970-01-02T00:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('1970-01-01T00:00:00.000Z');
     });
 
     test('endDate: 0 is applied as the upper bound', () => {
@@ -2306,7 +2319,8 @@ describe('CronExpressionParser', () => {
 
         const interval = CronExpressionParser.parse('0 22,23 * * *', options);
 
-        expect(interval.take(4).map((date) => date.toISOString())).toEqual([
+        expect(interval.take(5).map((date) => date.toISOString())).toEqual([
+          '2024-03-30T00:00:00.000Z', // 22:00 on the 29th
           '2024-03-30T01:00:00.000Z', // 23:00 on the 29th
           '2024-03-31T00:00:00.000Z', // 22:00 on the 30th
           '2024-03-31T01:00:00.000Z', // 00:00 on the 31st, for the skipped 23:00
@@ -2562,6 +2576,7 @@ describe('CronExpressionParser', () => {
       };
 
       const interval = CronExpressionParser.parse('0 0 1,LW * *', options);
+      expect(interval.next().getDate()).toBe(30);
       expect(interval.next().getDate()).toBe(1);
       expect(interval.next().getDate()).toBe(30);
       expect(interval.stringify()).toBe('0 0 1,LW * *');

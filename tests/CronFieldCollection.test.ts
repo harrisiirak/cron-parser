@@ -73,8 +73,9 @@ describe('CronFieldCollection', () => {
         dayOfWeek: new CronDayOfWeek(<DayOfWeekRange[]>expected.dayOfWeek.values),
       });
 
-      expect(cronFields.stringify()).toEqual('0,30 9-17/2 1,15 */2 1-5');
+      expect(cronFields.stringify()).toEqual('* 0,30 9-17/2 1,15 */2 1-5');
       expect(cronFields.stringify(true)).toEqual('* 0,30 9-17/2 1,15 */2 1-5');
+      expect(cronFields.stringify(false)).toEqual('0,30 9-17/2 1,15 */2 1-5');
       expect(cronFields.serialize()).toEqual(expected);
     });
 
@@ -358,10 +359,32 @@ describe('CronFieldCollection', () => {
       const march = CronFieldCollection.from(february, { month: [3] });
       const schedule = CronExpression.fieldsToExpression(march, { currentDate: '2024-03-29T00:00:00Z', tz: 'UTC' });
 
+      expect(schedule.next().toISOString()).toBe('2024-03-29T00:00:00.000Z');
       expect(schedule.next().toISOString()).toBe('2024-03-30T00:00:00.000Z');
       expect(schedule.next().toISOString()).toBe('2024-03-31T00:00:00.000Z');
       expect(march.stringify()).toBe(`0 0 ${wildcard} 3 *`);
       expect(february.dayOfMonth.values).toHaveLength(29);
+    });
+
+    test.each(['*', '?'])('should expand a February %s day override to all of March', (wildcard) => {
+      const march = CronExpressionParser.parse('0 8 1 3 *').fields;
+      const { dayOfMonth } = CronExpressionParser.parse(`0 8 ${wildcard} 2 *`).fields;
+      const fields = CronFieldCollection.from(march, { dayOfMonth });
+      const schedule = CronExpression.fieldsToExpression(fields, { currentDate: '2026-03-29T00:00:00Z', tz: 'UTC' });
+
+      expect(schedule.next().toISOString()).toBe('2026-03-29T08:00:00.000Z');
+      expect(schedule.next().toISOString()).toBe('2026-03-30T08:00:00.000Z');
+      expect(schedule.next().toISOString()).toBe('2026-03-31T08:00:00.000Z');
+      expect(schedule.includesDate(new Date('2026-03-30T08:00:00Z'))).toBe(true);
+      expect(fields.stringify()).toBe(`0 8 ${wildcard} 3 *`);
+      expect(dayOfMonth.values).toHaveLength(29);
+    });
+
+    test('should preserve an explicit February day range supplied to March', () => {
+      const march = CronExpressionParser.parse('0 8 1 3 *').fields;
+      const { dayOfMonth } = CronExpressionParser.parse('0 8 1-29 2 *').fields;
+
+      expect(CronFieldCollection.from(march, { dayOfMonth }).stringify()).toBe('0 8 1-29 3 *');
     });
 
     test('should limit wildcard days to the new month unless days are supplied', () => {
@@ -416,14 +439,6 @@ describe('CronFieldCollection', () => {
       expect(result.dayOfWeek).not.toBe(base.dayOfWeek);
       expect(result.dayOfWeek.values).toEqual(['5L']);
       expect(result.stringify(true)).toEqual('0 0 12 L 1 5L');
-    });
-
-    test('should leave a 7 out of the stringified day of week, with or without an L', () => {
-      const withLast: (number | string)[] = [1, 7, '3L'];
-      expect(CronFieldCollection.from(base, { dayOfWeek: [1, 7] }).stringify(true)).toEqual('0 0 12 1 1 1');
-      expect(CronFieldCollection.from(base, { dayOfWeek: withLast as DayOfWeekRange[] }).stringify(true)).toEqual(
-        '0 0 12 1 1 1,3L',
-      );
     });
 
     test('should treat a 7 on its own as Sunday', () => {

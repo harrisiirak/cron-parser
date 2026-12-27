@@ -141,6 +141,8 @@ try {
 
 The library provides handling of date ranges with automatic adjustment of the `currentDate`:
 
+The first `next()` or `prev()` call includes `currentDate` when it falls exactly on a scheduled second. Later calls advance past the last returned occurrence. Calling `reset()` starts inclusive iteration again from the reset date.
+
 **startDate as fallback**: If `currentDate` is not provided but `startDate` is, the `startDate` will be used as the `currentDate`.
 
 ```typescript
@@ -167,7 +169,7 @@ const interval = CronExpressionParser.parse('0 0 * * *', options);
 
 ```typescript
 const options = {
-  currentDate: '2023-12-31T00:00:00Z',
+  currentDate: '2024-01-01T00:00:00Z',
   endDate: '2024-01-01T00:00:00Z', // Very close end date
 };
 
@@ -307,7 +309,7 @@ console.log(
 
 ### Timezone Support
 
-The library provides robust timezone support using Luxon, handling DST transitions correctly:
+The library provides robust timezone support, handling DST transitions correctly:
 
 ```typescript
 import { CronExpressionParser } from 'cron-parser';
@@ -355,6 +357,23 @@ console.log(modified2.stringify()); // "30 15 * * 1-5"
 ```
 
 The `CronFieldCollection.from` method accepts either CronField instances or raw values that would be valid for creating new CronField instances. This is particularly useful when you need to modify only specific fields while keeping others unchanged.
+
+### Describing an Expression
+
+`describe()` returns a sentence that says when an expression runs:
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+CronExpressionParser.parse('5 4 * * *').describe(); // "At 04:05."
+CronExpressionParser.parse('*/15 9-17 * * *').describe(); // "At every 15th minute past every hour from 9 through 17."
+CronExpressionParser.parse('0 22 * * 1-5').describe(); // "At 22:00 on every day-of-week from Monday through Friday."
+CronExpressionParser.parse('0 0 1 * 1').describe(); // "At 00:00 on day-of-month 1 or on Monday."
+```
+
+When both day of month and day of week are restricted, the expression runs on days that match either one, so the sentence joins them with "or" - unless one of them already covers every day, in which case no day is mentioned.
+
+The sentence is built from the parsed fields, so `H` shows the value it was given, and a collection made with `CronFieldCollection.from` can be described too. It is in English with a 24-hour clock, and does not mention the timezone.
 
 ### Hash support
 
