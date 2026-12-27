@@ -31,6 +31,23 @@ const rejection = (expression: string, syntax: CronSyntaxOption): CronSyntaxErro
   throw new Error(`${expression} was accepted`);
 };
 
+const only = (...features: CronSyntaxFeatureName[]): CronSyntaxOption => ({ allow: features });
+const without = (feature: CronSyntaxFeatureName): CronSyntaxOption => ({ extends: 'all', deny: [feature] });
+
+const expectRejected = (
+  expression: string,
+  syntax: CronSyntaxOption,
+  feature: CronSyntaxFeature,
+  field: string | undefined,
+  value: string,
+) => {
+  const error = rejection(expression, syntax);
+  expect(error).toBeInstanceOf(CronSyntaxError);
+  expect(error.feature).toBe(feature);
+  expect(error.field).toBe(field);
+  expect(error.value).toBe(value);
+};
+
 test('crontab allows predefined expressions, names, steps and Sunday as 7', () => {
   expect(allowed('crontab')).toEqual([
     CronSyntaxFeature.PredefinedExpressions,
@@ -583,5 +600,335 @@ describe('registering through the parser', () => {
     CronExpressionParser.registerSyntax('parser-backend', { extends: 'crontab', allow: ['secondsField'] });
     expect(() => parse('0 0 12 * * *', 'parser-backend')).not.toThrow();
     expect(rejection('@weekdays', 'parser-backend').feature).toBe(CronSyntaxFeature.ExtraPredefinedExpressions);
+  });
+});
+
+describe('month and weekday names', () => {
+  test('names parse when allowed', () => {
+    expect(() => parse('0 0 * JAN MON-FRI', only('monthAndWeekdayNames'))).not.toThrow();
+  });
+
+  test('a month name is rejected when not allowed', () => {
+    expectRejected(
+      '0 0 * JAN MON-FRI',
+      without('monthAndWeekdayNames'),
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      'month',
+      'JAN',
+    );
+  });
+
+  test('a lower-case name is rejected when not allowed', () => {
+    expectRejected(
+      '0 0 * jan *',
+      without('monthAndWeekdayNames'),
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      'month',
+      'jan',
+    );
+  });
+
+  test('a weekday name is rejected when not allowed', () => {
+    expectRejected(
+      '0 0 * * MON',
+      without('monthAndWeekdayNames'),
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      'dayOfWeek',
+      'MON',
+    );
+  });
+});
+
+describe('steps', () => {
+  test('a step after a wildcard parses when allowed', () => {
+    expect(() => parse('*/5 * * * *', only('stepValues'))).not.toThrow();
+  });
+
+  test('a step after a range parses when allowed', () => {
+    expect(() => parse('10-40/10 * * * *', only('stepValues'))).not.toThrow();
+  });
+
+  test('a step is rejected when not allowed', () => {
+    expectRejected('*/5 * * * *', without('stepValues'), CronSyntaxFeature.StepValues, 'minute', '*/5');
+  });
+
+  test('a step after a single value is its own feature', () => {
+    expectRejected('5/10 * * * *', only('stepValues'), CronSyntaxFeature.StepFromSingleValue, 'minute', '5/10');
+  });
+
+  test('a step after a single value parses when its feature is allowed', () => {
+    expect(() => parse('5/10 * * * *', only('stepFromSingleValue'))).not.toThrow();
+  });
+
+  test('a wildcard step is not a single-value step', () => {
+    expectRejected('*/5 * * * *', only('stepFromSingleValue'), CronSyntaxFeature.StepValues, 'minute', '*/5');
+  });
+
+  test('a step after a named range needs both features', () => {
+    expectRejected(
+      '0 0 * * MON-FRI/2',
+      only('monthAndWeekdayNames'),
+      CronSyntaxFeature.StepValues,
+      'dayOfWeek',
+      'MON-FRI/2',
+    );
+  });
+
+  test('a step after a named range parses with both features', () => {
+    expect(() => parse('0 0 * * MON-FRI/2', only('monthAndWeekdayNames', 'stepValues'))).not.toThrow();
+  });
+
+  test('a step after a single name needs its own feature', () => {
+    expectRejected(
+      '0 0 * JAN/2 *',
+      only('monthAndWeekdayNames'),
+      CronSyntaxFeature.StepFromSingleValue,
+      'month',
+      'JAN/2',
+    );
+  });
+});
+
+describe('Sunday as 7', () => {
+  const sundayNotAllowed = without('sundayAsSeven');
+
+  test('a plain 7 is rejected when not allowed', () => {
+    expectRejected('0 0 * * 7', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7');
+  });
+
+  test('a 7 parses when allowed', () => {
+    expect(() => parse('0 0 * * 7', only('sundayAsSeven'))).not.toThrow();
+  });
+
+  test('a range ending on 7 is rejected', () => {
+    expectRejected('0 0 * * 5-7', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '5-7');
+  });
+
+  test('a 7 with a leading zero is rejected', () => {
+    expectRejected('0 0 * * 07', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '07');
+  });
+
+  test('a 7 in a list is rejected', () => {
+    expectRejected('0 0 * * 1,7', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '1,7');
+  });
+
+  test('a last 7 is rejected', () => {
+    expectRejected('0 0 * * 7L', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7L');
+  });
+
+  test('a second 7 of the month is rejected', () => {
+    expectRejected('0 0 * * 7#2', sundayNotAllowed, CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7#2');
+  });
+
+  test('a step of 7 is not a 7', () => {
+    expect(() => parse('0 0 * * */7', sundayNotAllowed)).not.toThrow();
+  });
+
+  test('a wildcard is not a 7', () => {
+    expect(() => parse('0 0 * * *', sundayNotAllowed)).not.toThrow();
+  });
+
+  test('6 is not a 7', () => {
+    expect(() => parse('0 0 * * 6', sundayNotAllowed)).not.toThrow();
+  });
+
+  test('a 7 in other fields is not a 7', () => {
+    expect(() => parse('0 7 7 7 *', sundayNotAllowed)).not.toThrow();
+  });
+
+  test('a hashed range up to 7 is not a 7', () => {
+    expect(() => parse('0 0 * * H(0-7)', sundayNotAllowed)).not.toThrow();
+  });
+
+  test('a range ending on SUN is not a 7', () => {
+    expect(() => parse('0 0 * * MON-SUN', sundayNotAllowed)).not.toThrow();
+  });
+});
+
+describe('the question mark', () => {
+  test('a question mark is rejected when not allowed', () => {
+    expectRejected('0 0 ? * 1', without('questionMark'), CronSyntaxFeature.QuestionMark, 'dayOfMonth', '?');
+  });
+
+  test('a question mark parses when allowed', () => {
+    expect(() => parse('0 0 ? * 1', only('questionMark'))).not.toThrow();
+  });
+
+  test('a question mark with a step needs both features', () => {
+    expectRejected('?/5 * * * *', only('questionMark'), CronSyntaxFeature.StepValues, 'minute', '?/5');
+  });
+
+  test('a question mark with a step parses with both features', () => {
+    expect(() => parse('?/5 * * * *', only('questionMark', 'stepValues'))).not.toThrow();
+  });
+});
+
+describe('last day, nearest weekday and nth weekday', () => {
+  test('the last day of the month is rejected when not allowed', () => {
+    expectRejected('0 0 L * *', without('lastDay'), CronSyntaxFeature.LastDay, 'dayOfMonth', 'L');
+  });
+
+  test('the last day of the month parses when allowed', () => {
+    expect(() => parse('0 0 L * *', only('lastDay'))).not.toThrow();
+  });
+
+  test('the last weekday of its kind is rejected when not allowed', () => {
+    expectRejected('0 0 * * 5L', without('lastDay'), CronSyntaxFeature.LastDay, 'dayOfWeek', '5L');
+  });
+
+  test('the last weekday by name is rejected when not allowed', () => {
+    expectRejected('0 0 * * FRIL', only('monthAndWeekdayNames'), CronSyntaxFeature.LastDay, 'dayOfWeek', 'FRIL');
+  });
+
+  test('the L of a month name is not the last day', () => {
+    expect(() => parse('0 0 * JUL *', without('lastDay'))).not.toThrow();
+  });
+
+  test('LW without nearest weekday is rejected', () => {
+    expectRejected('0 0 LW * *', only('lastDay'), CronSyntaxFeature.NearestWeekday, 'dayOfMonth', 'LW');
+  });
+
+  test('LW without last day is rejected', () => {
+    expectRejected('0 0 LW * *', only('nearestWeekday'), CronSyntaxFeature.LastDay, 'dayOfMonth', 'LW');
+  });
+
+  test('LW parses with both features', () => {
+    expect(() => parse('0 0 LW * *', only('lastDay', 'nearestWeekday'))).not.toThrow();
+  });
+
+  test('the W of a weekday name is not the nearest weekday', () => {
+    expect(() => parse('0 0 * * WED', without('nearestWeekday'))).not.toThrow();
+  });
+
+  test('the nth weekday is rejected when not allowed', () => {
+    expectRejected('0 0 * * 1#2', without('nthWeekday'), CronSyntaxFeature.NthWeekday, 'dayOfWeek', '1#2');
+  });
+
+  test('the nth weekday parses when allowed', () => {
+    expect(() => parse('0 0 * * 1#2', only('nthWeekday'))).not.toThrow();
+  });
+});
+
+describe('hashed values', () => {
+  test('a hash is rejected when not allowed', () => {
+    expectRejected('H * * * *', without('hashedValues'), CronSyntaxFeature.HashedValues, 'minute', 'H');
+  });
+
+  test('a plain hash parses when allowed', () => {
+    expect(() => parse('H * * * *', only('hashedValues'))).not.toThrow();
+  });
+
+  test('a hashed step needs no step feature', () => {
+    expect(() => parse('H/5 * * * *', only('hashedValues'))).not.toThrow();
+  });
+
+  test('a hashed range with a step needs no step feature', () => {
+    expect(() => parse('H(0-29)/10 * * * *', only('hashedValues'))).not.toThrow();
+  });
+
+  test('a name in a hashed range is rejected when its feature is not allowed', () => {
+    expectRejected(
+      '0 0 * H(JAN-MAR) *',
+      only('hashedValues'),
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      'month',
+      'H(JAN-MAR)',
+    );
+  });
+
+  test('a name in a hashed range parses with both features', () => {
+    expect(() => parse('0 0 * H(JAN-MAR) *', only('hashedValues', 'monthAndWeekdayNames'))).not.toThrow();
+  });
+
+  test('a hashed nth weekday is rejected without the nth weekday feature', () => {
+    expectRejected('0 0 * * H#2', only('hashedValues'), CronSyntaxFeature.NthWeekday, 'dayOfWeek', 'H#2');
+  });
+
+  test('a hashed nth weekday parses with both features', () => {
+    expect(() => parse('0 0 * * H#2', only('hashedValues', 'nthWeekday'))).not.toThrow();
+  });
+
+  test('the H of a weekday name is not a hash', () => {
+    expect(() => parse('0 0 * * THU', without('hashedValues'))).not.toThrow();
+  });
+});
+
+describe('which feature is reported', () => {
+  test('the first field wins', () => {
+    expectRejected('H 0 * * 5L', 'posix', CronSyntaxFeature.HashedValues, 'minute', 'H');
+  });
+
+  test('in one field the features follow their order', () => {
+    expectRejected('0 0 * * MON-FRI/2', 'posix', CronSyntaxFeature.MonthAndWeekdayNames, 'dayOfWeek', 'MON-FRI/2');
+  });
+
+  test('in one field across list items the first feature in order is reported', () => {
+    expectRejected('0 0 * * 5L,7', 'posix', CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '5L,7');
+  });
+
+  test('a seconds field is reported before the fields', () => {
+    expectRejected('0 0 12 * * 5L', 'posix', CronSyntaxFeature.SecondsField, 'second', '0');
+  });
+
+  test('missing fields are reported before the fields', () => {
+    expectRejected('*/5 12 * *', 'posix', CronSyntaxFeature.MissingFields, undefined, '*/5 12 * *');
+  });
+});
+
+describe('presets', () => {
+  test('crontab takes lists, ranges and steps', () => {
+    expect(() => parse('*/15 0 1,15 * 1-5', 'crontab')).not.toThrow();
+  });
+
+  test('crontab takes names', () => {
+    expect(() => parse('0 0 * JAN MON-FRI', 'crontab')).not.toThrow();
+  });
+
+  test('crontab takes Sunday as 7', () => {
+    expect(() => parse('0 0 * * 7', 'crontab')).not.toThrow();
+  });
+
+  test('crontab takes a range ending on SUN', () => {
+    expect(() => parse('0 0 * * MON-SUN', 'crontab')).not.toThrow();
+  });
+
+  test('crontab rejects a step after a single value', () => {
+    expectRejected('5/10 * * * *', 'crontab', CronSyntaxFeature.StepFromSingleValue, 'minute', '5/10');
+  });
+
+  test('crontab rejects the question mark', () => {
+    expectRejected('0 0 ? * 1', 'crontab', CronSyntaxFeature.QuestionMark, 'dayOfMonth', '?');
+  });
+
+  test('crontab rejects the last day', () => {
+    expectRejected('0 0 L * *', 'crontab', CronSyntaxFeature.LastDay, 'dayOfMonth', 'L');
+  });
+
+  test('crontab rejects the nth weekday', () => {
+    expectRejected('0 0 * * 1#2', 'crontab', CronSyntaxFeature.NthWeekday, 'dayOfWeek', '1#2');
+  });
+
+  test('crontab rejects a hash', () => {
+    expectRejected('H * * * *', 'crontab', CronSyntaxFeature.HashedValues, 'minute', 'H');
+  });
+
+  test('crontab keeps errors the parser already gives', () => {
+    expect(() => parse('0 0 * * 0,7', 'crontab')).toThrow('CronDayOfWeek Validation error, duplicate values found: 0');
+  });
+
+  test('posix takes lists and ranges', () => {
+    expect(() => parse('0 0 1,15 * 1-5', 'posix')).not.toThrow();
+  });
+
+  test('posix rejects a step', () => {
+    expectRejected('*/5 * * * *', 'posix', CronSyntaxFeature.StepValues, 'minute', '*/5');
+  });
+
+  test('posix rejects Sunday as 7', () => {
+    expectRejected('0 0 * * 7', 'posix', CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7');
+  });
+
+  test('all takes every feature', () => {
+    expect(() => parse('H 0 LW * 5L', 'all')).not.toThrow();
   });
 });

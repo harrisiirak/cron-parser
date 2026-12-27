@@ -85,6 +85,16 @@ const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
 const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(Object.values(CronSyntaxFeature));
 const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
 const EXTRA_PREDEFINED_NAMES: ReadonlySet<string> = new Set(['@minutely', '@secondly', '@weekdays', '@weekends']);
+const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);
+const CHECKED_FIELDS: ReadonlyArray<keyof RawCronFields> = [
+  'second',
+  'minute',
+  'hour',
+  'dayOfMonth',
+  'month',
+  'dayOfWeek',
+];
+const NAME_PATTERN = /[A-Za-z]{3}/;
 
 /**
  * A cron syntax: the set of features an expression may use. Resolves syntax options and keeps the registered names.
@@ -155,7 +165,8 @@ export class CronSyntax {
 
   /**
    * Checks the features of the whole expression. A predefined name is checked on its own. Otherwise the field count is
-   * checked, then the seconds field. The first feature that is used and not allowed throws.
+   * checked, then the seconds field, then each field from second to day of week. The first feature that is used and not
+   * allowed throws, and names the field it was found in.
    *
    * @param {CronWrittenExpression} written - The expression as it was written.
    * @returns {void}
@@ -180,6 +191,90 @@ export class CronSyntax {
     if (written.hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
       throw new CronSyntaxError(CronSyntaxFeature.SecondsField, written.second, 'second');
     }
+    for (const field of CHECKED_FIELDS) {
+      const text = written[field];
+      const used = CronSyntax.#featuresOfField(field, text);
+      const feature = ALL_FEATURES.find((candidate) => used.has(candidate) && !this.allows(candidate));
+      if (feature !== undefined) {
+        throw new CronSyntaxError(feature, text, field);
+      }
+    }
+  }
+
+  /**
+   * Collects the features one written field uses. Its comma-separated items are read one by one.
+   *
+   * @param {keyof RawCronFields} field - The field the text belongs to.
+   * @param {string} text - The text of the field as written.
+   * @returns {Set<CronSyntaxFeature>} The features the field uses.
+   * @private
+   */
+  static #featuresOfField(field: keyof RawCronFields, text: string): Set<CronSyntaxFeature> {
+    const used = new Set<CronSyntaxFeature>();
+    for (const item of text.split(',')) {
+      CronSyntax.#addItemFeatures(field, item, used);
+    }
+    return used;
+  }
+
+  /**
+   * Adds the features one item of a field uses. In the day of week a `#` is the nth weekday, and the text before it is
+   * read on its own. An item starting with `H` is a hashed value, and nothing else is looked for in it.
+   *
+   * @param {keyof RawCronFields} field - The field the item belongs to.
+   * @param {string} item - One comma-separated item of the field.
+   * @param {Set<CronSyntaxFeature>} used - The set the features are added to.
+   * @returns {void}
+   * @private
+   */
+  static #addItemFeatures(field: keyof RawCronFields, item: string, used: Set<CronSyntaxFeature>): void {
+    const isDayOfWeek = field === 'dayOfWeek';
+    let body = item;
+    if (isDayOfWeek && item.includes('#')) {
+      used.add(CronSyntaxFeature.NthWeekday);
+      body = item.slice(0, item.indexOf('#'));
+    }
+    if (body.startsWith('H')) {
+      used.add(CronSyntaxFeature.HashedValues);
+      if (NAME_PATTERN.test(body)) {
+        used.add(CronSyntaxFeature.MonthAndWeekdayNames);
+      }
+      return;
+    }
+    if ((field === 'month' || isDayOfWeek) && NAME_PATTERN.test(body)) {
+      used.add(CronSyntaxFeature.MonthAndWeekdayNames);
+    }
+    if (body.includes('?')) {
+      used.add(CronSyntaxFeature.QuestionMark);
+    }
+    const slash = body.indexOf('/');
+    if (slash !== -1) {
+      // A step after a single value (a number or a name) is its own feature; any other step is StepValues
+      const base = body.slice(0, slash);
+      used.add(/^\w+$/.test(base) ? CronSyntaxFeature.StepFromSingleValue : CronSyntaxFeature.StepValues);
+    }
+    if ((field === 'dayOfMonth' || isDayOfWeek) && body.includes('L')) {
+      used.add(CronSyntaxFeature.LastDay);
+    }
+    if (field === 'dayOfMonth' && body.includes('W')) {
+      used.add(CronSyntaxFeature.NearestWeekday);
+    }
+    if (isDayOfWeek && CronSyntax.#hasWrittenSeven(body)) {
+      used.add(CronSyntaxFeature.SundayAsSeven);
+    }
+  }
+
+  /**
+   * Tells whether a day of week item has a 7 written in value position: the value before any step or trailing `L`, or
+   * either end of a range.
+   *
+   * @param {string} body - The item without its `#` part.
+   * @returns {boolean} `true` when the value or one end of its range is the number 7.
+   * @private
+   */
+  static #hasWrittenSeven(body: string): boolean {
+    const value = body.split('/')[0].replace(/L$/, '');
+    return value.split('-').some((part) => /^\d+$/.test(part) && Number(part) === 7);
   }
 
   /**
