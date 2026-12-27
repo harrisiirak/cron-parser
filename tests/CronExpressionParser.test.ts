@@ -3,6 +3,8 @@ import CronDate from '../src/CronDate.js';
 import { CronExpression, CronExpressionOptions, TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE } from '../src/CronExpression.js';
 import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import { CronFieldCollection } from '../src/CronFieldCollection.js';
+import { CronSyntaxFeature } from '../src/CronSyntax.js';
+import { CronSyntaxError } from '../src/CronSyntaxError.js';
 import { CronDayOfMonth, MonthRange } from '../src/fields/index.js';
 
 describe('CronExpressionParser', () => {
@@ -410,6 +412,76 @@ describe('CronExpressionParser', () => {
 
     test('empty expression in strict mode', () => {
       expect(() => CronExpressionParser.parse('', { strict: true })).toThrow();
+    });
+
+    describe('strict mode with a syntax', () => {
+      const thrownBy = (expression: string, options: CronExpressionOptions): unknown => {
+        try {
+          CronExpressionParser.parse(expression, options);
+        } catch (err) {
+          return err;
+        }
+        throw new Error(`${expression} was accepted`);
+      };
+
+      test('five fields are taken when the syntax has no seconds field', () => {
+        expect(() => CronExpressionParser.parse('0 0 * * 1', { strict: true, syntax: 'crontab' })).not.toThrow();
+      });
+
+      test('a sixth field is left to the syntax check', () => {
+        const error = thrownBy('0 0 0 * * 1', { strict: true, syntax: 'crontab' });
+        expect(error).toBeInstanceOf(CronSyntaxError);
+        expect((error as CronSyntaxError).feature).toBe(CronSyntaxFeature.SecondsField);
+      });
+
+      test('four fields are rejected when the syntax has no seconds field', () => {
+        expect(() => CronExpressionParser.parse('0 0 * *', { strict: true, syntax: 'crontab' })).toThrow(
+          /^Invalid cron expression, expected 5 fields$/,
+        );
+      });
+
+      test('an invalid field is reached when the field count passes', () => {
+        expect(() => CronExpressionParser.parse('0 0 * * X', { strict: true, syntax: 'crontab' })).toThrow(
+          /^Invalid characters, got value: X$/,
+        );
+      });
+
+      test('five fields are rejected in strict mode without a syntax', () => {
+        expect(() => CronExpressionParser.parse('0 0 * * 1', { strict: true })).toThrow(
+          /^Invalid cron expression, expected 6 fields$/,
+        );
+      });
+
+      test('five fields are rejected when the syntax has seconds', () => {
+        expect(() =>
+          CronExpressionParser.parse('0 0 * * 1', {
+            strict: true,
+            syntax: { extends: 'crontab', allow: ['secondsField'] },
+          }),
+        ).toThrow(/^Invalid cron expression, expected 6 fields$/);
+      });
+
+      test('five fields are rejected with the all syntax', () => {
+        expect(() => CronExpressionParser.parse('0 0 * * 1', { strict: true, syntax: 'all' })).toThrow(
+          /^Invalid cron expression, expected 6 fields$/,
+        );
+      });
+
+      test('a predefined expression parses with a syntax that has no seconds field', () => {
+        expect(() => CronExpressionParser.parse('@daily', { strict: true, syntax: 'crontab' })).not.toThrow();
+      });
+
+      test('an empty expression is rejected with a syntax that has no seconds field', () => {
+        expect(() => CronExpressionParser.parse('', { strict: true, syntax: 'crontab' })).toThrow(
+          /^Invalid cron expression$/,
+        );
+      });
+
+      test('both day fields are rejected with a syntax that has no seconds field', () => {
+        expect(() => CronExpressionParser.parse('0 0 1 * 1', { strict: true, syntax: 'posix' })).toThrow(
+          /^Cannot use both dayOfMonth and dayOfWeek together in strict mode!$/,
+        );
+      });
     });
 
     test('duplicated zero values are rejected', () => {
