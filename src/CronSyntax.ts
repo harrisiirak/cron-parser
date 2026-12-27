@@ -1,0 +1,323 @@
+/** A part of the cron syntax that an option can allow or refuse. */
+export enum CronSyntaxFeature {
+  /** a sixth field in front, for seconds */
+  SecondsField = 'secondsField',
+  /** fewer than five fields, or an empty expression; the missing ones are filled in */
+  MissingFields = 'missingFields',
+  /** the names Linux cron knows: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` */
+  PredefinedExpressions = 'predefinedExpressions',
+  /** the names only this library knows: `@minutely`, `@secondly`, `@weekdays`, `@weekends` */
+  ExtraPredefinedExpressions = 'extraPredefinedExpressions',
+  /** `JAN`-`DEC` and `SUN`-`SAT`, in any case */
+  MonthAndWeekdayNames = 'monthAndWeekdayNames',
+  /** a step after `*`, `?` or a range */
+  StepValues = 'stepValues',
+  /** a step after a single value, read as "from this value to the end" */
+  StepFromSingleValue = 'stepFromSingleValue',
+  /** `7` written in the day of week */
+  SundayAsSeven = 'sundayAsSeven',
+  /** `?` in place of `*` */
+  QuestionMark = 'questionMark',
+  /** `L` in the day of month, and a weekday followed by `L` in the day of week */
+  LastDay = 'lastDay',
+  /** `W` in the day of month; today that is only `LW` */
+  NearestWeekday = 'nearestWeekday',
+  /** `#` in the day of week */
+  NthWeekday = 'nthWeekday',
+  /** `H` in any of its forms */
+  HashedValues = 'hashedValues',
+}
+
+/** A named set of allowed features. */
+export enum CronSyntaxPreset {
+  /** none */
+  Posix = 'posix',
+  /** `PredefinedExpressions`, `MonthAndWeekdayNames`, `StepValues`, `SundayAsSeven` */
+  Crontab = 'crontab',
+  /** every feature */
+  All = 'all',
+}
+
+export type CronSyntaxFeatureName = CronSyntaxFeature | `${CronSyntaxFeature}`;
+
+export type CronSyntaxName = CronSyntaxPreset | `${CronSyntaxPreset}` | (string & {}) | symbol;
+
+export type CronSyntaxBase = CronSyntaxName | readonly CronSyntaxName[];
+
+export type CronSyntaxDefinition =
+  | {
+      extends?: CronSyntaxBase | undefined;
+      allow?: readonly CronSyntaxFeatureName[] | undefined;
+      deny?: undefined;
+    }
+  | {
+      extends: CronSyntaxBase;
+      allow?: readonly CronSyntaxFeatureName[] | undefined;
+      deny: readonly CronSyntaxFeatureName[];
+    };
+
+export type CronSyntaxOption = CronSyntaxName | CronSyntaxDefinition;
+
+const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
+  [CronSyntaxPreset.Posix, new Set<CronSyntaxFeature>()],
+  [
+    CronSyntaxPreset.Crontab,
+    new Set([
+      CronSyntaxFeature.PredefinedExpressions,
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      CronSyntaxFeature.StepValues,
+      CronSyntaxFeature.SundayAsSeven,
+    ]),
+  ],
+  [CronSyntaxPreset.All, new Set(Object.values(CronSyntaxFeature))],
+]);
+const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(Object.values(CronSyntaxFeature));
+const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
+
+/**
+ * A cron syntax: the set of features an expression may use. Resolves syntax options and keeps the registered names.
+ */
+export class CronSyntax {
+  static readonly #registry = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>();
+
+  readonly #features: ReadonlySet<CronSyntaxFeature>;
+
+  /**
+   * Creates a syntax from a feature set that is already resolved.
+   *
+   * @param {ReadonlySet<CronSyntaxFeature>} features - Features the syntax allows.
+   * @private
+   */
+  private constructor(features: ReadonlySet<CronSyntaxFeature>) {
+    this.#features = features;
+  }
+
+  /**
+   * Resolves a syntax option into the syntax it names or defines.
+   *
+   * @param {CronSyntaxOption | undefined} option - A preset or registered name, a definition object, or `undefined`.
+   * @returns {CronSyntax | undefined} The resolved syntax, or `undefined` when the option is omitted.
+   * @throws {Error} When the option is neither a name nor a valid definition.
+   */
+  static from(option: CronSyntaxOption | undefined): CronSyntax | undefined {
+    if (option === undefined) {
+      return undefined;
+    }
+    return new CronSyntax(CronSyntax.#resolve(option));
+  }
+
+  /**
+   * Stores a syntax under a name for the rest of the process. Registering the same features under the same name again
+   * does nothing.
+   *
+   * @param {string | symbol} name - Non-empty string or symbol that is not a preset name.
+   * @param {CronSyntaxOption} option - Definition object or name the syntax is built from. It is resolved right away.
+   * @returns {void}
+   * @throws {Error} When the name is invalid or a preset, the option is invalid, or the name is taken by other features.
+   */
+  static register(name: string | symbol, option: CronSyntaxOption): void {
+    if (!CronSyntax.#isRegistrableName(name)) {
+      throw new Error('Invalid syntax name, expected a non-empty string or a symbol');
+    }
+    if (PRESETS.has(name)) {
+      throw new Error(`Invalid syntax name, "${String(name)}" is a preset`);
+    }
+    const features = CronSyntax.#resolve(option);
+    const taken = CronSyntax.#registry.get(name);
+    if (taken === undefined) {
+      CronSyntax.#registry.set(name, new Set(features));
+    } else if (!CronSyntax.#sameFeatures(taken, features)) {
+      throw new Error(`Syntax "${String(name)}" is already registered with different features`);
+    }
+  }
+
+  /**
+   * Tells whether this syntax allows a feature.
+   *
+   * @param {CronSyntaxFeature} feature - Feature to check.
+   * @returns {boolean} `true` when the feature is allowed.
+   */
+  allows(feature: CronSyntaxFeature): boolean {
+    return this.#features.has(feature);
+  }
+
+  /**
+   * Turns an option value into its feature set. A name is looked up, a plain object is read as a definition, and
+   * anything else is refused.
+   *
+   * @param {unknown} option - Value given as a syntax option.
+   * @returns {ReadonlySet<CronSyntaxFeature>} The features the option allows. The set is shared, so it must not change.
+   * @throws {Error} When the option is not a name or a plain object, or the definition is invalid.
+   * @private
+   */
+  static #resolve(option: unknown): ReadonlySet<CronSyntaxFeature> {
+    if (CronSyntax.#isName(option)) {
+      return CronSyntax.#lookup(option);
+    }
+    if (CronSyntax.#isPlainObject(option)) {
+      return CronSyntax.#resolveDefinition(option);
+    }
+    throw new Error('Invalid syntax option, expected a syntax name or a definition object');
+  }
+
+  /**
+   * Finds the features of a preset or registered name.
+   *
+   * @param {string | symbol} name - Name to look up.
+   * @returns {ReadonlySet<CronSyntaxFeature>} The features of that name.
+   * @throws {Error} When the name is neither a preset nor registered.
+   * @private
+   */
+  static #lookup(name: string | symbol): ReadonlySet<CronSyntaxFeature> {
+    const features = PRESETS.get(name) ?? CronSyntax.#registry.get(name);
+    if (features === undefined) {
+      throw new Error(`Invalid syntax option, unknown syntax: ${String(name)}`);
+    }
+    return features;
+  }
+
+  /**
+   * Builds the feature set of a definition: the union of the `extends` syntaxes, plus `allow`, minus `deny`.
+   *
+   * @param {Record<string, unknown>} definition - Definition object given as a syntax option.
+   * @returns {Set<CronSyntaxFeature>} A new set with the features the definition allows.
+   * @throws {Error} When a key is unknown, a list is malformed, or a feature is both allowed and denied.
+   * @private
+   */
+  static #resolveDefinition(definition: Record<string, unknown>): Set<CronSyntaxFeature> {
+    for (const key of Object.keys(definition)) {
+      if (!DEFINITION_KEYS.has(key)) {
+        throw new Error(`Invalid syntax option, unknown key: ${key}`);
+      }
+    }
+    const bases = CronSyntax.#extendsNames(definition.extends);
+    const allow = CronSyntax.#featureList('allow', definition.allow);
+    const deny = CronSyntax.#featureList('deny', definition.deny);
+    if (definition.deny !== undefined && bases.length === 0) {
+      throw new Error('Invalid syntax option, "deny" needs "extends"');
+    }
+    const both = allow.find((feature) => deny.includes(feature));
+    if (both !== undefined) {
+      throw new Error(`Invalid syntax option, feature in both "allow" and "deny": ${both}`);
+    }
+
+    const features = new Set<CronSyntaxFeature>();
+    for (const base of bases) {
+      for (const feature of CronSyntax.#lookup(base)) {
+        features.add(feature);
+      }
+    }
+    for (const feature of allow) {
+      features.add(feature);
+    }
+    for (const feature of deny) {
+      features.delete(feature);
+    }
+    return features;
+  }
+
+  /**
+   * Reads the `extends` value, which is one name or a list of names. A missing value names nothing.
+   *
+   * @param {unknown} value - The `extends` value of a definition.
+   * @returns {Array<string | symbol>} The names to extend, in the order given.
+   * @throws {Error} When the value is not a name or a list of names.
+   * @private
+   */
+  static #extendsNames(value: unknown): Array<string | symbol> {
+    if (value === undefined) {
+      return [];
+    }
+    const names: unknown[] = Array.isArray(value) ? value : [value];
+    if (!names.every(CronSyntax.#isName)) {
+      throw new Error('Invalid syntax option, "extends" must be a syntax name or a list of syntax names');
+    }
+    return names;
+  }
+
+  /**
+   * Reads the `allow` or `deny` value, which is a list of features. A missing value is an empty list.
+   *
+   * @param {'allow' | 'deny'} key - Key the value came from, used in the error message.
+   * @param {unknown} value - The value of that key.
+   * @returns {CronSyntaxFeature[]} The features listed.
+   * @throws {Error} When the value is not a list, or holds something that is not a feature.
+   * @private
+   */
+  static #featureList(key: 'allow' | 'deny', value: unknown): CronSyntaxFeature[] {
+    if (value === undefined) {
+      return [];
+    }
+    if (!Array.isArray(value)) {
+      throw new Error(`Invalid syntax option, "${key}" must be a list of features`);
+    }
+    const features: CronSyntaxFeature[] = [];
+    for (const item of value) {
+      if (!CronSyntax.#isFeature(item)) {
+        throw new Error(`Invalid syntax option, unknown feature: ${String(item)}`);
+      }
+      features.push(item);
+    }
+    return features;
+  }
+
+  /**
+   * Tells whether two resolved feature sets hold the same features.
+   *
+   * @param {ReadonlySet<CronSyntaxFeature>} left - One feature set.
+   * @param {ReadonlySet<CronSyntaxFeature>} right - The other feature set.
+   * @returns {boolean} `true` when both sets hold the same features.
+   * @private
+   */
+  static #sameFeatures(left: ReadonlySet<CronSyntaxFeature>, right: ReadonlySet<CronSyntaxFeature>): boolean {
+    return left.size === right.size && [...right].every((feature) => left.has(feature));
+  }
+
+  /**
+   * Tells whether a value can be a syntax name: a string or a symbol.
+   *
+   * @param {unknown} value - Value to check.
+   * @returns {boolean} `true` for a string or a symbol.
+   * @private
+   */
+  static #isName(value: unknown): value is string | symbol {
+    return typeof value === 'string' || typeof value === 'symbol';
+  }
+
+  /**
+   * Tells whether a value can be given a name in `register()`: a symbol, or a string that is not empty.
+   *
+   * @param {unknown} value - Value to check.
+   * @returns {boolean} `true` for a symbol or a non-empty string.
+   * @private
+   */
+  static #isRegistrableName(value: unknown): value is string | symbol {
+    return typeof value === 'symbol' || (typeof value === 'string' && value !== '');
+  }
+
+  /**
+   * Tells whether a value is a feature name, as the enum member or its string.
+   *
+   * @param {unknown} value - Value to check.
+   * @returns {boolean} `true` when the value is one of the feature strings.
+   * @private
+   */
+  static #isFeature(value: unknown): value is CronSyntaxFeature {
+    return typeof value === 'string' && FEATURE_NAMES.has(value);
+  }
+
+  /**
+   * Tells whether a value is a plain object, as opposed to `null`, an array or another kind of object.
+   *
+   * @param {unknown} value - Value to check.
+   * @returns {boolean} `true` for an object whose prototype is `Object.prototype` or `null`.
+   * @private
+   */
+  static #isPlainObject(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== 'object' || value === null) {
+      return false;
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  }
+}
