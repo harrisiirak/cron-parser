@@ -1,5 +1,17 @@
-import { expectAssignable, expectNotAssignable } from 'tsd';
-import { DayOfMonthRange, DayOfWeekLast, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src/index.js';
+import { expectAssignable, expectError, expectNotAssignable } from 'tsd';
+import {
+  CronExpressionOptions,
+  CronExpressionParser,
+  CronSyntaxFeature,
+  CronSyntaxOption,
+  CronSyntaxPreset,
+  DayOfMonthRange,
+  DayOfWeekLast,
+  DayOfWeekRange,
+  HourRange,
+  MonthRange,
+  SixtyRange,
+} from '../src/index.js';
 import { Months } from '../src/CronExpressionParser.js';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -88,3 +100,29 @@ expectNotAssignable<DayOfWeekLast>(5);
 
 // Assert the MonthsEnum
 expectAssignable<keyof typeof Months>('jan');
+
+// Assert that the syntax option accepts preset members, registered names and symbols
+expectAssignable<CronSyntaxOption>('crontab');
+expectAssignable<CronSyntaxOption>(CronSyntaxPreset.Posix);
+expectAssignable<CronSyntaxOption>('a-registered-name');
+expectAssignable<CronSyntaxOption>(Symbol('backend'));
+
+// Assert that the syntax option accepts definition objects
+expectAssignable<CronSyntaxOption>({});
+expectAssignable<CronSyntaxOption>({ allow: ['stepValues'] });
+expectAssignable<CronSyntaxOption>({ allow: [CronSyntaxFeature.StepValues] });
+expectAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['sundayAsSeven'] });
+expectAssignable<CronSyntaxOption>({ extends: ['crontab', Symbol('backend')], allow: [], deny: [] });
+expectAssignable<CronSyntaxOption>({ extends: undefined, allow: undefined, deny: undefined });
+
+// Assert that the syntax option rejects a misspelt feature and deny without extends
+expectNotAssignable<CronSyntaxOption>({ allow: ['stepValue'] });
+expectNotAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['stepValue'] });
+expectNotAssignable<CronSyntaxOption>({ deny: ['secondsField'] });
+expectNotAssignable<CronSyntaxOption>({ extends: undefined, deny: [] });
+
+// Assert that the parser options accept an undefined syntax
+expectAssignable<CronExpressionOptions>({ syntax: undefined });
+
+// Assert that registerSyntax() rejects an undefined definition
+expectError(CronExpressionParser.registerSyntax('backend', undefined));
