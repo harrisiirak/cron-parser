@@ -1,3 +1,6 @@
+import type { RawCronFields } from './CronExpressionParser.js';
+import { CronSyntaxError } from './CronSyntaxError.js';
+
 /** A part of the cron syntax that an option can allow or refuse. */
 export enum CronSyntaxFeature {
   /** a sixth field in front, for seconds */
@@ -58,6 +61,14 @@ export type CronSyntaxDefinition =
 
 export type CronSyntaxOption = CronSyntaxName | CronSyntaxDefinition;
 
+/** The expression as it was written, with the facts the syntax check needs. */
+export type CronWrittenExpression = RawCronFields & {
+  hasSecondsField: boolean;
+  text: string; // the trimmed expression as typed, '' when empty or missing
+  fieldCount: number; // the fields in text, 0 when empty or missing
+  predefined?: string; // the predefined name, when text is one
+};
+
 const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
   [CronSyntaxPreset.Posix, new Set<CronSyntaxFeature>()],
   [
@@ -73,6 +84,7 @@ const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
 ]);
 const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(Object.values(CronSyntaxFeature));
 const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
+const EXTRA_PREDEFINED_NAMES: ReadonlySet<string> = new Set(['@minutely', '@secondly', '@weekdays', '@weekends']);
 
 /**
  * A cron syntax: the set of features an expression may use. Resolves syntax options and keeps the registered names.
@@ -139,6 +151,35 @@ export class CronSyntax {
    */
   allows(feature: CronSyntaxFeature): boolean {
     return this.#features.has(feature);
+  }
+
+  /**
+   * Checks the features of the whole expression. A predefined name is checked on its own. Otherwise the field count is
+   * checked, then the seconds field. The first feature that is used and not allowed throws.
+   *
+   * @param {CronWrittenExpression} written - The expression as it was written.
+   * @returns {void}
+   * @throws {CronSyntaxError} When the expression uses a feature this syntax does not allow.
+   */
+  check(written: CronWrittenExpression): void {
+    if (written.predefined !== undefined) {
+      const feature = EXTRA_PREDEFINED_NAMES.has(written.predefined)
+        ? CronSyntaxFeature.ExtraPredefinedExpressions
+        : CronSyntaxFeature.PredefinedExpressions;
+      if (!this.allows(feature)) {
+        throw new CronSyntaxError(feature, written.text);
+      }
+      if (written.predefined === '@secondly' && !this.allows(CronSyntaxFeature.SecondsField)) {
+        throw new CronSyntaxError(CronSyntaxFeature.SecondsField, written.text);
+      }
+      return;
+    }
+    if (written.fieldCount < 5 && !this.allows(CronSyntaxFeature.MissingFields)) {
+      throw new CronSyntaxError(CronSyntaxFeature.MissingFields, written.text);
+    }
+    if (written.hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
+      throw new CronSyntaxError(CronSyntaxFeature.SecondsField, written.second, 'second');
+    }
   }
 
   /**

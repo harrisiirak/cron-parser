@@ -1,5 +1,6 @@
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronExpression, CronExpressionOptions } from './CronExpression.js';
+import { CronSyntax, type CronSyntaxOption, type CronWrittenExpression } from './CronSyntax.js';
 import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
@@ -76,6 +77,8 @@ export type RawCronFields = {
   dayOfWeek: string;
 };
 
+type ParsedRawFields = RawCronFields & { hasSecondsField: boolean; expression: string };
+
 /**
  * Static class that parses a cron expression and returns a CronExpression object.
  * @static
@@ -100,14 +103,16 @@ export class CronExpressionParser {
    * @param {CronExpressionOptions} [options={}] - The options to use when parsing the expression.
    * @param {boolean} [options.strict=false] - If true, will throw an error if the expression contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy.
    * @param {CronDate} [options.currentDate=new CronDate(undefined, 'UTC')] - The date to use when calculating the next/previous occurrence.
+   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset or registered name, or a definition. Omitted accepts any syntax.
    *
    * @returns {CronExpression} A CronExpression object.
    */
   static parse(expression: string, options: CronExpressionOptions = {}): CronExpression {
-    const { strict = false, hashSeed } = options;
+    const { strict = false, hashSeed, syntax: syntaxOption } = options;
     const rand = seededRandom(hashSeed);
+    const syntax = syntaxOption === undefined ? undefined : CronSyntax.from(syntaxOption);
 
-    const rawFields = CronExpressionParser.#getRawFields(expression, strict);
+    const rawFields = CronExpressionParser.#getRawFields(expression, strict, syntax !== undefined);
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
     const isWildcard = (value: string) => value === '*' || value === '?';
     if (strict && !isWildcard(rawFields.dayOfMonth) && !isWildcard(rawFields.dayOfWeek)) {
@@ -167,20 +172,38 @@ export class CronExpressionParser {
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
-    return new CronExpression(fields, { ...options, expression: rawFields.expression });
+    const cronExpression = new CronExpression(fields, { ...options, expression: rawFields.expression });
+    if (syntax && 'text' in rawFields) {
+      syntax.check(rawFields);
+    }
+    return cronExpression;
+  }
+
+  /**
+   * Stores a syntax under a name, so that `parse()` accepts the name as its `syntax` option. Registering the same
+   * features under the same name again does nothing.
+   * @param {string | symbol} name - Non-empty string or symbol that is not a preset name.
+   * @param {CronSyntaxOption} syntax - Definition object or name the syntax is built from. It is resolved right away.
+   * @returns {void}
+   * @throws {Error} When the name is invalid or a preset, the option is invalid, or the name is taken by other features.
+   */
+  static registerSyntax(name: string | symbol, syntax: CronSyntaxOption): void {
+    CronSyntax.register(name, syntax);
   }
 
   /**
    * Get the raw fields from a cron expression.
    * @param {string} expression - The cron expression to parse.
    * @param {boolean} strict - If true, will throw an error if the expression contains both dayOfMonth and dayOfWeek.
+   * @param {boolean} withWritten - If true, also returns the expression as written, for the syntax check.
    * @private
-   * @returns {RawCronFields} The raw fields.
+   * @returns {ParsedRawFields | (ParsedRawFields & CronWrittenExpression)} The raw fields, with the written expression when asked for.
    */
   static #getRawFields(
     expression: string,
     strict: boolean,
-  ): RawCronFields & { hasSecondsField: boolean; expression: string } {
+    withWritten: boolean,
+  ): ParsedRawFields | (ParsedRawFields & CronWrittenExpression) {
     // The fields are read from the trimmed expression, so look up a predefined one the same way
     const trimmed = expression?.trim();
     const isPredefined = !!trimmed && Object.hasOwn(PredefinedExpressions, trimmed);
@@ -204,12 +227,25 @@ export class CronExpressionParser {
     // Seconds count as given only when the input itself had six fields:
     // not for the empty-expression default and not for @ aliases.
     const hasSecondsField = !!trimmed && !isPredefined && atoms.length === 6;
+    // Counted before the padding below, while the atoms are still the ones written
+    const writtenFieldCount = atoms.length;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
     }
     const [second, minute, hour, dayOfMonth, month, dayOfWeek] = atoms;
-    return { second, minute, hour, dayOfMonth, month, dayOfWeek, hasSecondsField, expression };
+    const fields = { second, minute, hour, dayOfMonth, month, dayOfWeek, hasSecondsField, expression };
+    if (!withWritten) {
+      return fields;
+    }
+    const text = trimmed ?? '';
+    return {
+      ...fields,
+      text,
+      // An empty expression has no fields, and a predefined name stands for one
+      fieldCount: text ? (isPredefined ? 1 : writtenFieldCount) : 0,
+      predefined: isPredefined ? text : undefined,
+    };
   }
 
   /**

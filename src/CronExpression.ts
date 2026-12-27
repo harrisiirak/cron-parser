@@ -1,6 +1,7 @@
 import { CronDate, DateMathOp, TimeUnit } from './CronDate.js';
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronFieldType, HourRange, MonthRange, SixtyRange } from './fields/index.js';
+import type { CronSyntaxOption } from './CronSyntax.js';
 
 export type CronExpressionOptions = {
   currentDate?: Date | string | number | CronDate;
@@ -10,6 +11,7 @@ export type CronExpressionOptions = {
   expression?: string;
   hashSeed?: string;
   strict?: boolean;
+  syntax?: CronSyntaxOption | undefined;
 };
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import {
   CronSyntax,
   CronSyntaxFeature,
@@ -6,6 +7,7 @@ import {
   type CronSyntaxFeatureName,
   type CronSyntaxOption,
 } from '../src/CronSyntax.js';
+import { CronSyntaxError } from '../src/CronSyntaxError.js';
 
 const allowed = (option: CronSyntaxOption) =>
   Object.values(CronSyntaxFeature).filter((feature) => CronSyntax.from(option)!.allows(feature));
@@ -16,6 +18,18 @@ const CRONTAB = [
   CronSyntaxFeature.StepValues,
   CronSyntaxFeature.SundayAsSeven,
 ];
+
+const parse = (expression: string, syntax: CronSyntaxOption) =>
+  CronExpressionParser.parse(expression, { syntax, hashSeed: 'seed' });
+
+const rejection = (expression: string, syntax: CronSyntaxOption): CronSyntaxError => {
+  try {
+    parse(expression, syntax);
+  } catch (err) {
+    return err as CronSyntaxError;
+  }
+  throw new Error(`${expression} was accepted`);
+};
 
 test('crontab allows predefined expressions, names, steps and Sunday as 7', () => {
   expect(allowed('crontab')).toEqual([
@@ -386,5 +400,188 @@ describe('registering a syntax', () => {
     CronSyntax.register(name, { allow });
     allow.push('lastDay');
     expect(allowed(name)).toEqual([CronSyntaxFeature.StepValues]);
+  });
+});
+
+describe('features of the whole expression', () => {
+  test('five fields are accepted by posix', () => {
+    expect(() => parse('0 12 * * 1', 'posix')).not.toThrow();
+  });
+
+  test('a short expression is rejected as missing fields', () => {
+    const error = rejection('0 12 * *', 'posix');
+    expect(error).toBeInstanceOf(CronSyntaxError);
+    expect(error.feature).toBe(CronSyntaxFeature.MissingFields);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('0 12 * *');
+  });
+
+  test('a short expression is accepted when missing fields are allowed', () => {
+    expect(() => parse('0 12 * *', { allow: ['missingFields'] })).not.toThrow();
+  });
+
+  test('an empty expression is rejected as missing fields', () => {
+    const error = rejection('', 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.MissingFields);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('');
+  });
+
+  test('a missing expression is rejected as missing fields', () => {
+    const error = rejection(undefined as never, 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.MissingFields);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('');
+  });
+
+  test('a null expression is rejected as missing fields', () => {
+    const error = rejection(null as never, 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.MissingFields);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('');
+  });
+
+  test('the typed spacing is kept in the reported value', () => {
+    const error = rejection('  0\t 12 * *  ', 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.MissingFields);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('0\t 12 * *');
+  });
+
+  test('spacing does not change the field count', () => {
+    expect(() => parse('  0   12\t*  * 1 ', 'posix')).not.toThrow();
+  });
+
+  test('a predefined expression is accepted under crontab', () => {
+    expect(() => parse('@daily', 'crontab')).not.toThrow();
+  });
+
+  test('a predefined expression is rejected under posix', () => {
+    const error = rejection('@daily', 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.PredefinedExpressions);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@daily');
+  });
+
+  test('a predefined expression is reported without the spacing around it', () => {
+    const error = rejection(' @daily ', 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.PredefinedExpressions);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@daily');
+  });
+
+  test('a library-only predefined expression is rejected under crontab', () => {
+    const error = rejection('@weekdays', 'crontab');
+    expect(error.feature).toBe(CronSyntaxFeature.ExtraPredefinedExpressions);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@weekdays');
+  });
+
+  test('a library-only predefined expression is accepted when allowed', () => {
+    expect(() => parse('@weekdays', { allow: ['extraPredefinedExpressions'] })).not.toThrow();
+  });
+
+  test('allowing library-only names does not allow the standard predefined names', () => {
+    const error = rejection('@daily', { allow: ['extraPredefinedExpressions'] });
+    expect(error.feature).toBe(CronSyntaxFeature.PredefinedExpressions);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@daily');
+  });
+
+  test('every second is rejected without the seconds field', () => {
+    const error = rejection('@secondly', { allow: ['extraPredefinedExpressions'] });
+    expect(error.feature).toBe(CronSyntaxFeature.SecondsField);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@secondly');
+  });
+
+  test('the predefined feature is reported before the seconds field', () => {
+    const error = rejection('@secondly', 'posix');
+    expect(error.feature).toBe(CronSyntaxFeature.ExtraPredefinedExpressions);
+    expect(error.field).toBeUndefined();
+    expect(error.value).toBe('@secondly');
+  });
+
+  test('every second is accepted when both features are allowed', () => {
+    expect(() => parse('@secondly', { allow: ['extraPredefinedExpressions', 'secondsField'] })).not.toThrow();
+  });
+
+  test('a seconds field is rejected under crontab', () => {
+    const error = rejection('0 0 12 * * *', 'crontab');
+    expect(error.feature).toBe(CronSyntaxFeature.SecondsField);
+    expect(error.field).toBe('second');
+    expect(error.value).toBe('0');
+  });
+
+  test('a seconds field is accepted when allowed', () => {
+    expect(() => parse('0 0 12 * * *', { extends: 'crontab', allow: ['secondsField'] })).not.toThrow();
+  });
+
+  test('all accepts what no other option accepts', () => {
+    expect(() => parse('@secondly', 'all')).not.toThrow();
+  });
+
+  test('an undefined option accepts a library-only predefined expression', () => {
+    expect(() => parse('@weekdays', undefined as never)).not.toThrow();
+  });
+});
+
+describe('the syntax error', () => {
+  test('a syntax error is an Error with its own name', () => {
+    const error = rejection('@daily', 'posix');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('CronSyntaxError');
+  });
+
+  test('the message names the field and the value', () => {
+    expect(rejection('0 0 12 * * *', 'crontab').message).toBe(
+      'Syntax error, a seconds field is not allowed in the second field, got value: 0',
+    );
+  });
+
+  test('the message gives the expression when there is no field', () => {
+    expect(rejection('@daily', 'posix').message).toBe(
+      'Syntax error, a predefined expression is not allowed, got expression: @daily',
+    );
+  });
+});
+
+describe('the order of errors', () => {
+  test('a wrong syntax option is reported before the expression', () => {
+    expect(() => CronExpressionParser.parse('not a cron', { syntax: 'nope' })).toThrow(
+      'Invalid syntax option, unknown syntax: nope',
+    );
+  });
+
+  test('an invalid expression keeps its own error under a syntax', () => {
+    expect(() => CronExpressionParser.parse('0 0 * * 8', { syntax: 'posix' })).toThrow(
+      'Constraint error, got value 8 expected range 0-7',
+    );
+  });
+
+  test('an invalid expression keeps its own error when a feature is not allowed', () => {
+    expect(() => CronExpressionParser.parse('0 0 0 * * 8', { syntax: 'posix' })).toThrow(
+      'Constraint error, got value 8 expected range 0-7',
+    );
+  });
+
+  test('a strict error is reported before a syntax error', () => {
+    expect(() => CronExpressionParser.parse('0 0 0 1 * 1', { strict: true, syntax: 'posix' })).toThrow(
+      'Cannot use both dayOfMonth and dayOfWeek together in strict mode!',
+    );
+  });
+
+  test('an invalid time zone is reported before a syntax error', () => {
+    expect(() => CronExpressionParser.parse('0 0 12 * * *', { tz: 'Invalid/Zone', syntax: 'crontab' })).toThrow(
+      'CronDate: invalid timezone: Invalid/Zone',
+    );
+  });
+});
+
+describe('registering through the parser', () => {
+  test('a registered name works as a syntax option', () => {
+    CronExpressionParser.registerSyntax('parser-backend', { extends: 'crontab', allow: ['secondsField'] });
+    expect(() => parse('0 0 12 * * *', 'parser-backend')).not.toThrow();
+    expect(rejection('@weekdays', 'parser-backend').feature).toBe(CronSyntaxFeature.ExtraPredefinedExpressions);
   });
 });
