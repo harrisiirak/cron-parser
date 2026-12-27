@@ -371,7 +371,7 @@ try {
 }
 ```
 
-A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set.
+A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set. The one exception is the field count in [strict mode](#strict-mode), which is five instead of six when the syntax does not allow a seconds field.
 
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the differences from real cron:
 
