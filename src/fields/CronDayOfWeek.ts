@@ -45,7 +45,7 @@ export class CronDayOfWeek extends CronField {
       options,
     );
     this.validate();
-    if (this.values.some((value) => value === 'L')) {
+    if (this.values.some((value) => (value as string) === 'L')) {
       throw new Error(`${this.constructor.name} Validation error, unexpected standalone L`);
     }
     if (!Number.isInteger(this.nthDay) || this.nthDay < 0 || this.nthDay > 5) {
