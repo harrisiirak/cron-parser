@@ -69,6 +69,7 @@ export type CronWrittenExpression = RawCronFields & {
   predefined?: string; // the predefined name, when text is one
 };
 
+const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);
 const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
   [CronSyntaxPreset.Posix, new Set<CronSyntaxFeature>()],
   [
@@ -80,12 +81,11 @@ const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
       CronSyntaxFeature.SundayAsSeven,
     ]),
   ],
-  [CronSyntaxPreset.All, new Set(Object.values(CronSyntaxFeature))],
+  [CronSyntaxPreset.All, new Set(ALL_FEATURES)],
 ]);
-const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(Object.values(CronSyntaxFeature));
+const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(ALL_FEATURES);
 const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
 const EXTRA_PREDEFINED_NAMES: ReadonlySet<string> = new Set(['@minutely', '@secondly', '@weekdays', '@weekends']);
-const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);
 const CHECKED_FIELDS: ReadonlyArray<keyof RawCronFields> = [
   'second',
   'minute',
