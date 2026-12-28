@@ -16,6 +16,63 @@ import {
 } from '../src/fields';
 
 describe('CronFieldCollection', () => {
+  describe('stringify with nth weekdays', () => {
+    const options = { currentDate: '2026-01-01T00:00:00Z', tz: 'UTC' };
+
+    test.each<DayOfWeekRange[]>([
+      [0, 3, 6],
+      [1, 3],
+      [1, 2, 3],
+      [0, 1, 2, 3, 4, 5, '6L' as unknown as DayOfWeekRange],
+    ])('should reject a partial set of weekdays with an nth occurrence (%j)', (...days) => {
+      const base = CronExpressionParser.parse('0 0 * * *').fields;
+      const fields = CronFieldCollection.from(base, {
+        dayOfWeek: new CronDayOfWeek(days, { nthDayOfWeek: 2 }),
+      });
+      const before = fields.serialize();
+
+      expect(() => fields.stringify()).toThrow('Cannot stringify multiple weekdays with nthDayOfWeek');
+      expect(fields.serialize()).toEqual(before);
+    });
+
+    test.each([1, 2, 3, 4, 5])('should preserve wildcard nth weekday #%i', (nthDay) => {
+      const expression = CronExpressionParser.parse(`0 0 * * *#${nthDay}`, options);
+      const stringified = expression.stringify();
+      expect(stringified).toBe(`0 0 * * *#${nthDay}`);
+      const reparsed = CronExpressionParser.parse(stringified, options);
+
+      for (let index = 0; index < 14; index++) {
+        expect(reparsed.next().toISOString()).toBe(expression.next().toISOString());
+      }
+    });
+
+    test.each<DayOfWeekRange[]>([
+      [0, 1, 2, 3, 4, 5, 6],
+      [0, 1, 2, 3, 4, 5, 6, 7],
+    ])('should stringify a whole week with an nth occurrence as a wildcard (%j)', (...days) => {
+      const base = CronExpressionParser.parse('0 0 * * *').fields;
+      const fields = CronFieldCollection.from(base, {
+        dayOfWeek: new CronDayOfWeek(days, { nthDayOfWeek: 2, wildcard: false }),
+      });
+      expect(fields.stringify()).toBe('0 0 * * *#2');
+      expect(fields.stringify(true)).toBe('0 0 0 * * *#2');
+
+      const expression = CronExpression.fieldsToExpression(fields, options);
+      const reparsed = CronExpressionParser.parse(fields.stringify(), options);
+      for (let index = 0; index < 14; index++) {
+        expect(reparsed.next().toISOString()).toBe(expression.next().toISOString());
+      }
+    });
+
+    test('should treat 0 and 7 as the same Sunday with an nth occurrence', () => {
+      const base = CronExpressionParser.parse('0 0 * * *').fields;
+      const fields = CronFieldCollection.from(base, {
+        dayOfWeek: new CronDayOfWeek([0, 7], { nthDayOfWeek: 2 }),
+      });
+      expect(fields.stringify()).toBe('0 0 * * 0#2');
+    });
+  });
+
   describe('getters', () => {
     test('should access fields and assert correct types', () => {
       const cronFields = new CronFieldCollection({
