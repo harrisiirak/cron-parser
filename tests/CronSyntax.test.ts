@@ -233,6 +233,18 @@ describe('a wrong syntax option', () => {
     );
   });
 
+  test('an unknown symbol key set to undefined is a wrong option', () => {
+    expect(() => CronSyntax.from({ allow: [], [Symbol('typo')]: undefined } as never)).toThrow(
+      'Invalid syntax option, unknown key: Symbol(typo)',
+    );
+  });
+
+  test('an unknown key that is not enumerable is a wrong option', () => {
+    expect(() => CronSyntax.from(Object.defineProperty({}, 'typo', { value: undefined }) as never)).toThrow(
+      'Invalid syntax option, unknown key: typo',
+    );
+  });
+
   test('allow that is not a list is a wrong option', () => {
     expect(() => CronSyntax.from({ allow: 'stepValues' } as never)).toThrow(
       'Invalid syntax option, "allow" must be a list of features',

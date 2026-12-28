@@ -322,9 +322,9 @@ export class CronSyntax {
    * @private
    */
   static #resolveDefinition(definition: Record<string, unknown>): Set<CronSyntaxFeature> {
-    for (const key of Object.keys(definition)) {
-      if (!DEFINITION_KEYS.has(key)) {
-        throw new Error(`Invalid syntax option, unknown key: ${key}`);
+    for (const key of Reflect.ownKeys(definition)) {
+      if (typeof key === 'symbol' || !DEFINITION_KEYS.has(key)) {
+        throw new Error(`Invalid syntax option, unknown key: ${String(key)}`);
       }
     }
     const bases = CronSyntax.#extendsNames(definition.extends);
