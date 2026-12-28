@@ -6,10 +6,10 @@
   "types": "dist/types/index.d.ts",
   "type": "commonjs",
   "scripts": {
-    "clean": "rimraf dist",
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
     "bench": "cross-env node -r ts-node/register benchmarks/index.ts",
     "bench:pattern": "cross-env node -r ts-node/register benchmarks/pattern.ts",
-    "bench:clean": "rimraf benchmarks/versions && rimraf benchmarks/results",
+    "bench:clean": "node -e \"for (const d of ['versions', 'results']) fs.rmSync('benchmarks/' + d, { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.json",
     "prepublishOnly": "npm run build",
     "prepare": "husky && npm run build",
@@ -24,7 +24,7 @@
     "generate-badges": "node scripts/generate-coverage-badges.mjs",
     "test:types": "npm run build && tsd",
     "test": "cross-env TZ=UTC npm run lint && npm run test:types && npm run test:coverage",
-    "docs": "rimraf docs && typedoc --out docs --readme none --name 'CronParser' src"
+    "docs": "node -e \"fs.rmSync('docs', { recursive: true, force: true })\" && typedoc --out docs --readme none --name 'CronParser' src"
   },
   "files": [
     "dist",
@@ -38,7 +38,6 @@
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
     "badge-maker": "^6.0.0",
-    "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "cross-env": "^10.1.0",
     "eslint": "^10.17.0",
@@ -46,10 +45,8 @@
     "eslint-plugin-prettier": "^5.5.7",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
-    "rimraf": "^6.1.5",
-    "sinon": "^22.1.0",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsd": "^0.33.0",

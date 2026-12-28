@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 import Table from 'cli-table3';
 import { CronExpressionParser } from '../src/CronExpressionParser';
 import { VersionManager } from './version-manager';
@@ -63,19 +63,19 @@ function formatOps(opsPerSecond: number): string {
 
 function getChangeIndicator(percentChange: number): string {
   if (Math.abs(percentChange) <= 1) {
-    return chalk.yellow('⟷'); // minimal change
+    return styleText('yellow', '⟷'); // minimal change
   }
   return percentChange > 0
-    ? chalk.green('↑') // improvement
-    : chalk.red('↓'); // degradation
+    ? styleText('green', '↑') // improvement
+    : styleText('red', '↓'); // degradation
 }
 
 function formatPercentage(value: number): string {
   const formatted = `${Math.abs(value).toFixed(2)}%`;
   if (Math.abs(value) <= 1) {
-    return chalk.yellow(formatted);
+    return styleText('yellow', formatted);
   }
-  return value > 0 ? chalk.green(formatted) : chalk.red(formatted);
+  return value > 0 ? styleText('green', formatted) : styleText('red', formatted);
 }
 
 function printStats(
@@ -140,11 +140,11 @@ function printStats(
   metrics.forEach((metric) => {
     const data = tableData[metric];
     const row = [
-      metric === 'mean' ? chalk.bold(metric) : metric,
-      metric === 'mean' ? chalk.bold(data.Old) : data.Old,
-      metric === 'mean' ? chalk.bold(data.New) : data.New,
-      metric === 'mean' ? chalk.bold(data.Change) : data.Change,
-      metric === 'mean' ? chalk.bold(data.Indicator) : data.Indicator,
+      metric === 'mean' ? styleText('bold', metric) : metric,
+      metric === 'mean' ? styleText('bold', data.Old) : data.Old,
+      metric === 'mean' ? styleText('bold', data.New) : data.New,
+      metric === 'mean' ? styleText('bold', data.Change) : data.Change,
+      metric === 'mean' ? styleText('bold', data.Indicator) : data.Indicator,
     ];
     table.push(row);
   });
@@ -152,11 +152,11 @@ function printStats(
   // Add op/s row
   const opsData = tableData['op/s'];
   const opsRow = [
-    chalk.bold('op/s'),
-    chalk.bold(opsData.Old),
-    chalk.bold(opsData.New),
-    chalk.bold(opsData.Change),
-    chalk.bold(opsData.Indicator),
+    styleText('bold', 'op/s'),
+    styleText('bold', opsData.Old),
+    styleText('bold', opsData.New),
+    styleText('bold', opsData.Change),
+    styleText('bold', opsData.Indicator),
   ];
   table.push(opsRow);
 
@@ -164,7 +164,9 @@ function printStats(
   console.log(table.toString());
 
   if (hasWarnings) {
-    console.log(chalk.bold.red(`WARNING: Overall performance degraded by ${formatPercentage(-meanPercentChange)}!`));
+    console.log(
+      styleText(['bold', 'red'], `WARNING: Overall performance degraded by ${formatPercentage(-meanPercentChange)}!`),
+    );
   }
 
   // Save results to file
@@ -203,8 +205,10 @@ export function printSummary() {
       result.pattern,
       `${result.oldMean.toFixed(2)}ms`,
       `${result.newMean.toFixed(2)}ms`,
-      result.change > 0 ? chalk.green(`${result.change.toFixed(2)}%`) : chalk.red(`${result.change.toFixed(2)}%`),
-      result.change > 0 ? chalk.green('↑') : chalk.red('↓'),
+      result.change > 0
+        ? styleText('green', `${result.change.toFixed(2)}%`)
+        : styleText('red', `${result.change.toFixed(2)}%`),
+      result.change > 0 ? styleText('green', '↑') : styleText('red', '↓'),
       formatOps(result.oldOps),
       formatOps(result.newOps),
     ]);
