@@ -1011,7 +1011,7 @@ describe('presets', () => {
     expectRejected('0 0 * * 7', 'posix', CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7');
   });
 
-  test('all takes every feature', () => {
+  test('all takes a hash, LW and a last weekday in one expression', () => {
     expect(() => parse('H 0 LW * 5L', 'all')).not.toThrow();
   });
 });
