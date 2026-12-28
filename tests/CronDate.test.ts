@@ -430,6 +430,9 @@ describe('CronDate', () => {
     expect(new CronDate(new Date('2024-03-31T01:30:00Z'), 'America/Nuuk').getSkippedHour()).toBe(23);
     // 02:00 -> 02:30, no whole hour is skipped
     expect(new CronDate(new Date('2025-10-04T15:40:00Z'), 'Australia/Lord_Howe').getSkippedHour()).toBeNull();
+    // 02:45 -> 03:45, the next full hour is 04:00
+    expect(new CronDate(new Date('2026-09-26T14:05:00Z'), 'Pacific/Chatham').getSkippedHour()).toBeNull();
+    expect(new CronDate(new Date('2026-09-26T14:15:00Z'), 'Pacific/Chatham').getSkippedHour()).toBe(3);
     // 02:30 -> 03:00, no whole hour is skipped
     expect(new CronDate(new Date('2016-05-01T07:30:00Z'), 'America/Caracas').getSkippedHour()).toBeNull();
     // 03:00 -> 02:00

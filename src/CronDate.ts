@@ -365,19 +365,18 @@ export class CronDate {
    * Returns the first hour skipped by a forward offset change, such as the start of DST,
    * when this instant is in the hour the clock landed on. A gap that ends after midnight starts on the previous day.
    *
-   * @returns {number | null} The first skipped hour, or null when no whole hour was skipped right before this one
+   * @returns {number | null} The first skipped hour, or null when less than an hour was skipped right before this one
    */
   getSkippedHour(): number | null {
     const { zone, offset, hour, minute, second, millisecond } = this.#date;
     const hourStart = this.#date.toMillis() - ((minute * 60 + second) * 1000 + millisecond);
-    const shift = offset - zone.offset(hourStart - 1000);
-    // When the change is not at the start of the hour, a part of that hour or of the skipped one exists
-    if (shift <= 0 || zone.offset(hourStart) !== offset) {
+    // One hour back, so a change that is not on the hour (02:45 -> 03:45) counts for the next full hour
+    const shift = offset - zone.offset(hourStart - 3_600_000);
+    if (shift < 60 || zone.offset(hourStart) !== offset) {
       return null;
     }
 
-    const skippedHour = Math.ceil(hour - shift / 60);
-    return skippedHour < hour ? (skippedHour + 24) % 24 : null;
+    return (Math.ceil(hour - shift / 60) + 24) % 24;
   }
 
   /**

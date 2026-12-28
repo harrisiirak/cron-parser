@@ -1785,6 +1785,15 @@ describe('CronExpressionParser', () => {
       },
     );
 
+    test('next() keeps a run of an hour that a DST gap skips only in part', () => {
+      // Pacific/Chatham, 02:45 -> 03:45
+      const options = { tz: 'Pacific/Chatham', currentDate: '2026-09-26T12:00:00Z' };
+
+      const interval = CronExpressionParser.parse('0 0 3 * * *', options);
+      expect(interval.next().toISOString()).toEqual('2026-09-26T14:15:00.000Z');
+      expect(interval.next().toISOString()).toEqual('2026-09-27T13:15:00.000Z');
+    });
+
     test('next() does not move a skipped hour past the hour the clock landed on', () => {
       const options = { tz: 'America/New_York', currentDate: '2026-03-08T03:30:00-04:00' };
 
