@@ -327,10 +327,12 @@ export class CronSyntax {
         throw new Error(`Invalid syntax option, unknown key: ${String(key)}`);
       }
     }
-    const bases = CronSyntax.#extendsNames(definition.extends);
-    const allow = CronSyntax.#featureList('allow', definition.allow);
-    const deny = CronSyntax.#featureList('deny', definition.deny);
-    if (definition.deny !== undefined && bases.length === 0) {
+    // Each key is read once, so a getter gives the same value to every check and to the resolving below
+    const { extends: extendsValue, allow: allowValue, deny: denyValue } = definition;
+    const bases = CronSyntax.#extendsNames(extendsValue);
+    const allow = CronSyntax.#featureList('allow', allowValue);
+    const deny = CronSyntax.#featureList('deny', denyValue);
+    if (denyValue !== undefined && bases.length === 0) {
       throw new Error('Invalid syntax option, "deny" needs "extends"');
     }
     const both = allow.find((feature) => deny.includes(feature));

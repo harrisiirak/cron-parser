@@ -344,6 +344,17 @@ describe('a wrong syntax option', () => {
     );
   });
 
+  test('a deny getter that answers a list once and then undefined still needs extends', () => {
+    let reads = 0;
+    const definition = {
+      get deny() {
+        reads += 1;
+        return reads === 1 ? ['secondsField'] : undefined;
+      },
+    };
+    expect(() => CronSyntax.from(definition as never)).toThrow('Invalid syntax option, "deny" needs "extends"');
+  });
+
   test('deny with extends set to undefined is a wrong option', () => {
     expect(() => CronSyntax.from({ extends: undefined, deny: [] } as never)).toThrow(
       'Invalid syntax option, "deny" needs "extends"',
