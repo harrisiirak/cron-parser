@@ -296,6 +296,9 @@ export class CronExpression {
    * @public
    */
   take(limit: number): CronDate[] {
+    if (!Number.isInteger(limit)) {
+      throw new Error(`Invalid take limit: ${limit}, take limit must be a finite integer`);
+    }
     const items: CronDate[] = [];
     if (limit >= 0) {
       for (let i = 0; i < limit; i++) {
