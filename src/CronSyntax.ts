@@ -458,9 +458,10 @@ export class CronSyntax {
   }
 
   /**
-   * Tells whether a value is a plain object: one with no prototype, or with the `Object.prototype` of its realm. A realm
-   * is another context, such as an iframe or a `vm` context. Arrays and objects that inherit from a custom prototype are
-   * not plain.
+   * Tells whether a value is a plain object that can be a definition. Its prototype is either none or a root prototype,
+   * such as the `Object.prototype` of any realm, where a realm is another context like a `vm` context. Arrays, dates and
+   * maps are not plain, even without a prototype. `extends`, `allow` and `deny` must be the object's own keys, not
+   * inherited ones.
    *
    * @param {unknown} value - Value to check.
    * @returns {boolean} `true` for a plain object.
@@ -470,11 +471,13 @@ export class CronSyntax {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return false;
     }
-    const prototype = Object.getPrototypeOf(value) as object | null;
-    if (prototype === null) {
-      return true;
+    if (Object.prototype.toString.call(value) !== '[object Object]') {
+      return false;
     }
-    // Only a root Object.prototype has its own isPrototypeOf, in any realm
-    return Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype, 'isPrototypeOf');
+    const prototype = Object.getPrototypeOf(value) as object | null;
+    if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+      return false;
+    }
+    return ![...DEFINITION_KEYS].some((key) => key in value && !Object.hasOwn(value, key));
   }
 }

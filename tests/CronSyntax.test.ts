@@ -151,6 +151,13 @@ describe('resolving a syntax', () => {
     const definition = Object.assign(Object.create(null) as object, { allow: ['stepValues'] }) as CronSyntaxOption;
     expect(allowed(definition)).toEqual([CronSyntaxFeature.StepValues]);
   });
+
+  test('a definition from a realm without isPrototypeOf works', () => {
+    const definition = runInNewContext(
+      "delete Object.prototype.isPrototypeOf; ({ allow: ['stepValues'] })",
+    ) as CronSyntaxOption;
+    expect(allowed(definition)).toEqual([CronSyntaxFeature.StepValues]);
+  });
 });
 
 describe('a wrong syntax option', () => {
@@ -181,6 +188,11 @@ describe('a wrong syntax option', () => {
     expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
   });
 
+  test('an object that inherits extends from a parent with its own isPrototypeOf is a wrong option', () => {
+    const parent = Object.assign(Object.create(null) as object, { extends: 'all', isPrototypeOf: null });
+    expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
+  });
+
   test('a class instance is a wrong option', () => {
     class Definition {}
     expect(() => CronSyntax.from(new Definition() as never)).toThrow(WRONG_OPTION);
@@ -188,6 +200,10 @@ describe('a wrong syntax option', () => {
 
   test('a date is a wrong option', () => {
     expect(() => CronSyntax.from(new Date() as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('a date with a null prototype is a wrong option', () => {
+    expect(() => CronSyntax.from(Object.setPrototypeOf(new Date(0), null) as never)).toThrow(WRONG_OPTION);
   });
 
   test('a map is a wrong option', () => {
