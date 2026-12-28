@@ -365,8 +365,7 @@ export class CronSyntax {
     if (value === undefined) {
       return [];
     }
-    // The copy turns array holes into undefined, so that every() checks them too
-    const names: unknown[] = Array.isArray(value) ? [...value] : [value];
+    const names: unknown[] = Array.isArray(value) ? CronSyntax.#indexedItems(value) : [value];
     if (!names.every(CronSyntax.#isName)) {
       throw new Error('Invalid syntax option, "extends" must be a syntax name or a list of syntax names');
     }
@@ -390,13 +389,25 @@ export class CronSyntax {
       throw new Error(`Invalid syntax option, "${key}" must be a list of features`);
     }
     const features: CronSyntaxFeature[] = [];
-    for (const item of value) {
+    for (const item of CronSyntax.#indexedItems(value)) {
       if (!CronSyntax.#isFeature(item)) {
         throw new Error(`Invalid syntax option, unknown feature: ${CronSyntax.#describe(item)}`);
       }
       features.push(item);
     }
     return features;
+  }
+
+  /**
+   * Copies a list item by item, reading each index, so that a replaced iterator is not used. A hole comes out as
+   * `undefined`, which a check over the copy then refuses.
+   *
+   * @param {unknown[]} list - The list to copy.
+   * @returns {unknown[]} A new array holding the items at indexes 0 to the length minus one.
+   * @private
+   */
+  static #indexedItems(list: unknown[]): unknown[] {
+    return Array.from({ length: list.length }, (_, index) => list[index]);
   }
 
   /**

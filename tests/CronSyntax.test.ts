@@ -254,6 +254,17 @@ describe('a wrong syntax option', () => {
     );
   });
 
+  test('an extends list with a replaced iterator is checked by index', () => {
+    const bases = Object.assign([42], {
+      *[Symbol.iterator]() {
+        yield 'all';
+      },
+    });
+    expect(() => CronSyntax.from({ extends: bases } as never)).toThrow(
+      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
+    );
+  });
+
   test('an unknown key is a wrong option', () => {
     expect(() => CronSyntax.from({ only: [] } as never)).toThrow('Invalid syntax option, unknown key: only');
   });
@@ -292,6 +303,15 @@ describe('a wrong syntax option', () => {
     expect(() => CronSyntax.from({ allow: ['stepValue'] } as never)).toThrow(
       'Invalid syntax option, unknown feature: stepValue',
     );
+  });
+
+  test('an allow list with a replaced iterator is checked by index', () => {
+    const allow = Object.assign([42], {
+      *[Symbol.iterator]() {
+        yield 'stepValues';
+      },
+    });
+    expect(() => CronSyntax.from({ allow } as never)).toThrow('Invalid syntax option, unknown feature: 42');
   });
 
   test('a feature name every object has is an unknown feature', () => {
