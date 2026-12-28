@@ -219,7 +219,8 @@ export class CronSyntax {
 
   /**
    * Adds the features one item of a field uses. In the day of week a `#` is the nth weekday, and the text before it is
-   * read on its own. An item starting with `H` is a hashed value, and nothing else is looked for in it.
+   * read on its own. An item starting with `H` is a hashed value, and a name in its brackets is read as a month or
+   * weekday name. Nothing else in it is looked for.
    *
    * @param {keyof RawCronFields} field - The field the item belongs to.
    * @param {string} item - One comma-separated item of the field.

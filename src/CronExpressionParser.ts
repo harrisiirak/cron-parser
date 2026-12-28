@@ -106,6 +106,8 @@ export class CronExpressionParser {
    * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset or registered name, or a definition. Omitted accepts any syntax.
    *
    * @returns {CronExpression} A CronExpression object.
+   * @throws {CronSyntaxError} When the expression uses a feature the `syntax` option does not allow.
+   * @throws {Error} When the expression is invalid, or the `syntax` option is not a name or a valid definition.
    */
   static parse(expression: string, options: CronExpressionOptions = {}): CronExpression {
     const { strict = false, hashSeed, syntax: syntaxOption } = options;
@@ -184,6 +186,7 @@ export class CronExpressionParser {
   /**
    * Stores a syntax under a name, so that `parse()` accepts the name as its `syntax` option. Registering the same
    * features under the same name again does nothing.
+   *
    * @param {string | symbol} name - Non-empty string or symbol that is not a preset name.
    * @param {CronSyntaxOption} syntax - Definition object or name the syntax is built from. It is resolved right away.
    * @returns {void}
