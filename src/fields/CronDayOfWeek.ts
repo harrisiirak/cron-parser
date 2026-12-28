@@ -1,5 +1,5 @@
-import { CronField, CronFieldOptions } from './CronField';
-import { CronChars, CronMax, CronMin, DayOfWeekRange } from './types';
+import { CronField, CronFieldOptions } from './CronField.js';
+import { CronChars, CronMax, CronMin, DayOfWeekRange } from './types.js';
 
 const MIN_DAY = 0;
 const MAX_DAY = 7;

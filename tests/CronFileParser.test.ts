@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
-import { CronFileParser } from '../src/CronFileParser';
-import { CronDate } from '../src/CronDate';
-import { PredefinedExpressions } from '../src/CronExpressionParser';
+import { syncBuiltinESMExports } from 'module';
+import { CronFileParser } from '../src/CronFileParser.js';
+import { CronDate } from '../src/CronDate.js';
+import { PredefinedExpressions } from '../src/CronExpressionParser.js';
 
 const mockInvalidFileContent = `
   FOO=bar
@@ -42,10 +43,14 @@ describe('CronFileParser', () => {
       }
       throw new Error('File not found');
     });
+
+    // The source reads `readFile` off the ESM namespace, which only sees the spy once synced
+    syncBuiltinESMExports();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    syncBuiltinESMExports();
   });
 
   describe.each(['parseFile', 'parseFileSync'] as const)('%s field separators', (method) => {

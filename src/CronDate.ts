@@ -1,5 +1,5 @@
-import { TimeZone } from './TimeZone';
-import { DateParser } from './DateParser';
+import { TimeZone } from './TimeZone.js';
+import { DateParser } from './DateParser.js';
 import {
   DAYS_IN_MONTH,
   getDaysInMonth,
@@ -9,7 +9,7 @@ import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
   toLocalTimestamp,
-} from './utils/date';
+} from './utils/date.js';
 
 export { DAYS_IN_MONTH };
 

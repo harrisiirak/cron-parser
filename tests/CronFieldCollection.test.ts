@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { CronFieldCollection } from '../src/CronFieldCollection';
-import { CronExpression } from '../src/CronExpression';
-import { CronExpressionParser } from '../src/CronExpressionParser';
+import { CronFieldCollection } from '../src/CronFieldCollection.js';
+import { CronExpression } from '../src/CronExpression.js';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import {
   CronSecond,
   CronMinute,
@@ -14,7 +14,7 @@ import {
   DayOfMonthRange,
   HourRange,
   SixtyRange,
-} from '../src/fields';
+} from '../src/fields/index.js';
 
 describe('CronFieldCollection', () => {
   describe('stringify with nth weekdays', () => {

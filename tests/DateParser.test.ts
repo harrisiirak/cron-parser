@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { DateParser } from '../src/DateParser';
-import { TimeZone } from '../src/TimeZone';
+import { DateParser } from '../src/DateParser.js';
+import { TimeZone } from '../src/TimeZone.js';
 
 /** The UTC timestamp a date string stands for, as DateParser resolves it, or null. */
 const parseDate = (text: string, displayZone: TimeZone): number | null =>

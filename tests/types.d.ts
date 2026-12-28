@@ -1,6 +1,6 @@
 import { expectAssignable, expectNotAssignable } from 'tsd';
-import { DayOfMonthRange, DayOfWeekLast, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src';
-import { Months } from '../src/CronExpressionParser';
+import { DayOfMonthRange, DayOfWeekLast, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src/index.js';
+import { Months } from '../src/CronExpressionParser.js';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore

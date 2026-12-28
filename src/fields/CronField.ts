@@ -1,4 +1,4 @@
-import { CronChars, CronConstraints, CronFieldType, CronMax, CronMin } from './types';
+import { CronChars, CronConstraints, CronFieldType, CronMax, CronMin } from './types.js';
 
 /**
  * Represents the serialized form of a cron field.

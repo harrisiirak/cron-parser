@@ -1,8 +1,9 @@
 import * as fs from 'fs';
+import { pathToFileURL } from 'node:url';
 import { styleText } from 'node:util';
 import Table from 'cli-table3';
-import { CronExpressionParser } from '../src/CronExpressionParser';
-import { VersionManager } from './version-manager';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
+import { VersionManager } from './version-manager.js';
 
 export interface BenchmarkResult {
   pattern: string;
@@ -27,7 +28,8 @@ export async function initializeBenchmark(version?: string): Promise<string> {
   const { version: resolvedVersion, packagePath } = await VersionManager.getPackageVersion(version);
   console.log(`Using cron-parser version ${resolvedVersion} for comparison`);
 
-  const module = require(packagePath);
+  const namespace = await import(pathToFileURL(packagePath).href);
+  const module = namespace.default?.parse ? namespace : (namespace.default ?? namespace);
   oldParseExpression = (module.default?.parse as ParseExpressionFn) ?? (module.parseExpression as ParseExpressionFn);
 
   return resolvedVersion;

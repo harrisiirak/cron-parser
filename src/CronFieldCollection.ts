@@ -7,13 +7,13 @@ import {
   CronDayOfWeek,
   CronField,
   SerializedCronField,
-} from './fields';
-import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types';
-import { CronDescriber } from './CronDescriber';
-import { CronStringifier } from './CronStringifier';
-import { FieldRangeCompactor, type FieldRange, type FieldRangeValue } from './FieldRangeCompactor';
+} from './fields/index.js';
+import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types.js';
+import { CronDescriber } from './CronDescriber.js';
+import { CronStringifier } from './CronStringifier.js';
+import { FieldRangeCompactor, type FieldRange, type FieldRangeValue } from './FieldRangeCompactor.js';
 
-export type { FieldRange } from './FieldRangeCompactor';
+export type { FieldRange } from './FieldRangeCompactor.js';
 
 export type CronFields = {
   second: CronSecond;

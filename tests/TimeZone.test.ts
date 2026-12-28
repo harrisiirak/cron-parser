@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { OFFSET_BLOCK_MS, TimeZone } from '../src/TimeZone';
+import { OFFSET_BLOCK_MS, TimeZone } from '../src/TimeZone.js';
 
 afterEach(() => vi.restoreAllMocks());
 

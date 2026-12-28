@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { CronExpressionParser } from '../src/CronExpressionParser';
-import { CronFieldCollection } from '../src/CronFieldCollection';
-import { CronStringifier } from '../src/CronStringifier';
-import { CronDayOfWeek, DayOfWeekRange } from '../src/fields';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
+import { CronFieldCollection } from '../src/CronFieldCollection.js';
+import { CronStringifier } from '../src/CronStringifier.js';
+import { CronDayOfWeek, DayOfWeekRange } from '../src/fields/index.js';
 
 const stringify = (expression: string) =>
   new CronStringifier(CronExpressionParser.parse(expression).fields).stringify();

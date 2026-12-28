@@ -1,6 +1,6 @@
-import { DAYS_IN_MONTH } from '../CronDate';
-import { CronField, CronFieldOptions } from './CronField';
-import { CronChars, CronMax, CronMin, MonthRange } from './types';
+import { DAYS_IN_MONTH } from '../CronDate.js';
+import { CronField, CronFieldOptions } from './CronField.js';
+import { CronChars, CronMax, CronMin, MonthRange } from './types.js';
 
 const MIN_MONTH = 1;
 const MAX_MONTH = 12;

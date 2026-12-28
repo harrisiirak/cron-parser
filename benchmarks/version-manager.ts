@@ -2,7 +2,7 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const VERSIONS_DIR = path.join(__dirname, 'versions');
+const VERSIONS_DIR = path.join(import.meta.dirname, 'versions');
 
 interface PackageJson {
   version: string;

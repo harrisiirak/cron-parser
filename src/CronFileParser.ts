@@ -1,5 +1,5 @@
-import { CronExpression } from './CronExpression';
-import { CronExpressionParser } from './CronExpressionParser';
+import { CronExpression } from './CronExpression.js';
+import { CronExpressionParser } from './CronExpressionParser.js';
 
 export type CronFileParserResult = {
   variables: { [key: string]: string };
@@ -18,8 +18,7 @@ export class CronFileParser {
    * @throws If file cannot be read
    */
   static async parseFile(filePath: string): Promise<CronFileParserResult> {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { readFile } = require('fs/promises');
+    const { readFile } = await import('fs/promises');
     const data = await readFile(filePath, 'utf8');
     return CronFileParser.#parseContent(data);
   }
@@ -31,8 +30,8 @@ export class CronFileParser {
    * @throws If file cannot be read
    */
   static parseFileSync(filePath: string): CronFileParserResult {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { readFileSync } = require('fs');
+    // Loaded on demand so that the module can still be imported where `fs` does not exist (e.g. browsers)
+    const { readFileSync } = process.getBuiltinModule('fs');
     const data = readFileSync(filePath, 'utf8');
     return CronFileParser.#parseContent(data);
   }

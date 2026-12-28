@@ -4,11 +4,11 @@ import {
   CronExpressionOptions,
   LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE,
   TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE,
-} from '../src/CronExpression';
-import { CronDate, TimeUnit } from '../src/CronDate';
-import { CronFieldCollection, CronFields } from '../src/CronFieldCollection';
-import { CronDayOfMonth, CronDayOfWeek, CronHour, CronMinute, CronMonth, CronSecond } from '../src/fields';
-import CronExpressionParser from '../src';
+} from '../src/CronExpression.js';
+import { CronDate, TimeUnit } from '../src/CronDate.js';
+import { CronFieldCollection, CronFields } from '../src/CronFieldCollection.js';
+import { CronDayOfMonth, CronDayOfWeek, CronHour, CronMinute, CronMonth, CronSecond } from '../src/fields/index.js';
+import CronExpressionParser from '../src/index.js';
 
 describe('CronExpression', () => {
   let fields: CronFieldCollection;

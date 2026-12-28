@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { CronExpressionParser } from '../src/CronExpressionParser';
-import { CronFieldCollection } from '../src/CronFieldCollection';
-import { CronDayOfWeek, DayOfMonthRange, DayOfWeekRange } from '../src/fields';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
+import { CronFieldCollection } from '../src/CronFieldCollection.js';
+import { CronDayOfWeek, DayOfMonthRange, DayOfWeekRange } from '../src/fields/index.js';
 
 const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
 

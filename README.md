@@ -10,7 +10,7 @@ A JavaScript library for parsing and manipulating cron expressions. Features tim
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js ^20.19.0 || >=22.12.0
 - TypeScript >= 5
 
 ## Installation
