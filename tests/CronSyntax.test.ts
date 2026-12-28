@@ -232,6 +232,12 @@ describe('a wrong syntax option', () => {
     );
   });
 
+  test('a hole in an extends list is a wrong option', () => {
+    expect(() => CronSyntax.from({ extends: new Array(1) } as never)).toThrow(
+      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
+    );
+  });
+
   test('an unknown key is a wrong option', () => {
     expect(() => CronSyntax.from({ only: [] } as never)).toThrow('Invalid syntax option, unknown key: only');
   });

@@ -365,7 +365,8 @@ export class CronSyntax {
     if (value === undefined) {
       return [];
     }
-    const names: unknown[] = Array.isArray(value) ? value : [value];
+    // The copy turns array holes into undefined, so that every() checks them too
+    const names: unknown[] = Array.isArray(value) ? [...value] : [value];
     if (!names.every(CronSyntax.#isName)) {
       throw new Error('Invalid syntax option, "extends" must be a syntax name or a list of syntax names');
     }
