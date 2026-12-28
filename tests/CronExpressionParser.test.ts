@@ -1785,13 +1785,68 @@ describe('CronExpressionParser', () => {
       },
     );
 
-    test('next() keeps a run of an hour that a DST gap skips only in part', () => {
-      // Pacific/Chatham, 02:45 -> 03:45
-      const options = { tz: 'Pacific/Chatham', currentDate: '2026-09-26T12:00:00Z' };
+    test.each([
+      // 23:00 -> 00:00 on the night from Saturday 30 to Sunday 31 March 2024, 23:30 on Saturday runs at 00:30 on Sunday
+      [
+        'America/Nuuk',
+        '0 30 23 * * 6',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-04-07T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 * * 0',
+        '2024-03-30T12:00:00Z',
+        ['2024-04-01T00:30:00.000Z', '2024-04-08T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 30 * *',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-05-01T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 L * *',
+        '2024-03-30T12:00:00Z',
+        ['2024-04-01T00:30:00.000Z', '2024-05-01T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 0,23 * * 6',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-04-06T01:30:00.000Z'],
+      ],
+      // 02:45 -> 03:45, 03:55 still exists but 02:50 and 03:30 do not
+      [
+        'Pacific/Chatham',
+        '0 55 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:10:00.000Z', '2026-09-27T14:10:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 30 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:45:00.000Z', '2026-09-27T13:45:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 50 2 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:05:00.000Z', '2026-09-27T13:05:00.000Z'],
+      ],
+    ])('moves only the runs that a DST gap skips - %s, %s', (tz, expression, currentDate, expected) => {
+      const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+      expect(interval.take(2).map((date) => date.toISOString())).toEqual(expected);
 
-      const interval = CronExpressionParser.parse('0 0 3 * * *', options);
-      expect(interval.next().toISOString()).toEqual('2026-09-26T14:15:00.000Z');
-      expect(interval.next().toISOString()).toEqual('2026-09-27T13:15:00.000Z');
+      const included: string[] = [];
+      for (let time = Date.parse(currentDate); time <= Date.parse(expected[1]); time += 300_000) {
+        if (interval.includesDate(new Date(time))) {
+          included.push(new Date(time).toISOString());
+        }
+      }
+      expect(included).toEqual(expected);
     });
 
     test('next() does not move a skipped hour past the hour the clock landed on', () => {
@@ -2365,13 +2420,9 @@ describe('CronExpressionParser', () => {
 
         const interval = CronExpressionParser.parse('30 1,2 * * *', options);
 
-        // The second value pins master's behaviour, not the correct answer:
-        // 02:30 exists on the transition day and is what was asked for, but the
-        // hour step from 01:30 crosses the shift and lands past it. Known
-        // limitation, unrelated to the gap logic this block covers.
         expect(interval.take(3).map((date) => date.toISOString())).toEqual([
           '2026-10-03T15:00:00.000Z', // 01:30 at UTC+10:30
-          '2026-10-03T16:30:00.000Z', // 03:30, where 02:30 was scheduled
+          '2026-10-03T15:30:00.000Z', // 02:30 at UTC+11:00
           '2026-10-04T14:30:00.000Z', // 01:30 on the 5th
         ]);
       });

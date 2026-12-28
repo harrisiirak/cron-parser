@@ -362,21 +362,15 @@ export class CronDate {
   }
 
   /**
-   * Returns the first hour skipped by a forward offset change, such as the start of DST,
-   * when this instant is in the hour the clock landed on. A gap that ends after midnight starts on the previous day.
+   * Returns the first hour that a forward offset change, such as the start of DST, skipped at this minute,
+   * when this instant is less than an hour after the change. A gap that ends after midnight starts on the previous day.
    *
-   * @returns {number | null} The first skipped hour, or null when less than an hour was skipped right before this one
+   * @returns {number | null} The first skipped hour, or null when no hour was skipped at this minute
    */
   getSkippedHour(): number | null {
-    const { zone, offset, hour, minute, second, millisecond } = this.#date;
-    const hourStart = this.#date.toMillis() - ((minute * 60 + second) * 1000 + millisecond);
-    // One hour back, so a change that is not on the hour (02:45 -> 03:45) counts for the next full hour
-    const shift = offset - zone.offset(hourStart - 3_600_000);
-    if (shift < 60 || zone.offset(hourStart) !== offset) {
-      return null;
-    }
-
-    return (Math.ceil(hour - shift / 60) + 24) % 24;
+    const { zone, offset, hour } = this.#date;
+    const shift = offset - zone.offset(this.#date.toMillis() - 3_600_000);
+    return shift < 60 ? null : (Math.ceil(hour - shift / 60) + 24) % 24;
   }
 
   /**
@@ -713,6 +707,14 @@ export class CronDate {
     } else if (advance === 0 && this.getMinutes() === 0 && this.getSeconds() === 0) {
       if (hoursLength !== 24) {
         this.dstEnd = currentHour;
+      }
+    }
+
+    // A gap that is not on the hour (02:45 -> 03:45) leaves a part of the hour that the step passed over
+    if (op === DateMathOp.Add && unit === TimeUnit.Hour && this.getUTCOffset() > previousOffset) {
+      const { zone, offset } = this.#date;
+      while (zone.offset(this.#date.toMillis() - 60_000) === offset) {
+        this.#date = this.#date.minus({ minutes: 1 });
       }
     }
   }
