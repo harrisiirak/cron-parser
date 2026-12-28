@@ -1,5 +1,39 @@
 # Changelog
 
+## v5.12.1 - 2026-12-27
+
+### What's Changed
+* fix: reject an invalid timezone when no date is given by @thaheerhussain18 in https://github.com/harrisiirak/cron-parser/pull/514
+* fix(parser): reject non-digit weekday occurrence numbers by @salfetka-gold in https://github.com/harrisiirak/cron-parser/pull/515
+* fix: limit the default current date to endDate by @bardrop in https://github.com/harrisiirak/cron-parser/pull/518
+* fix: skip the later pass of a repeated DST hour in next() by @nococn in https://github.com/harrisiirak/cron-parser/pull/502
+* fix: expand wildcard day overrides for the destination month by @cangercat in https://github.com/harrisiirak/cron-parser/pull/527
+* fix(parser): treat Sunday as day 7 at the end of a named range by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/510
+
+### New Contributors
+* @thaheerhussain18 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/514
+* @salfetka-gold made their first contribution in https://github.com/harrisiirak/cron-parser/pull/515
+* @nococn made their first contribution in https://github.com/harrisiirak/cron-parser/pull/502
+* @cangercat made their first contribution in https://github.com/harrisiirak/cron-parser/pull/527
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.12.0...v5.12.1
+
+## v5.12.0 - 2026-12-24
+
+### What's Changed
+* ci: support v6 prereleases by @harrisiirak in https://github.com/harrisiirak/cron-parser/pull/503
+* fix: Reject hashed H tokens embedded inside field values by @lucas-felicity in https://github.com/harrisiirak/cron-parser/pull/498
+* feat(parser): support the @midnight predefined expression by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/509
+* fix: keep wildcard days in sync with month overrides by @rajvveer in https://github.com/harrisiirak/cron-parser/pull/506
+* fix: do not skip the day before a DST change at 23:00 by @feliciovcm in https://github.com/harrisiirak/cron-parser/pull/482
+
+### New Contributors
+* @lucas-felicity made their first contribution in https://github.com/harrisiirak/cron-parser/pull/498
+* @rajvveer made their first contribution in https://github.com/harrisiirak/cron-parser/pull/506
+* @feliciovcm made their first contribution in https://github.com/harrisiirak/cron-parser/pull/482
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.11.0...v5.12.0
+
 ## v5.11.0 - 2026-12-20
 
 ### What's Changed

@@ -55,14 +55,18 @@ export class CronDate {
       this.#date.isValid || (this.#date = DateTime.fromHTTP(timestamp, dateOpts));
     }
 
-    // Check for valid DateTime and throw an error if not valid.
-    if (!this.#date.isValid) {
-      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
-    }
-
     // Set the timezone if it is provided and different from the current zone.
     if (tz && tz !== this.#date.zoneName) {
       this.#date = this.#date.setZone(tz);
+    }
+
+    // Check for valid DateTime and throw an error if not valid.
+    // This has to follow setZone, because an unknown timezone makes a valid date invalid.
+    if (!this.#date.isValid) {
+      if (this.#date.invalidReason === 'unsupported zone') {
+        throw new Error(`CronDate: invalid timezone: ${tz}`);
+      }
+      throw new Error(`CronDate: unhandled timestamp: ${timestamp}`);
     }
   }
 
@@ -147,7 +151,9 @@ export class CronDate {
    * Adds one day to the current CronDate.
    */
   addDay(): void {
-    this.#date = this.#date.plus({ days: 1 }).startOf('day');
+    // Start from midnight so the offset comes from the current day. A late wall-clock time can fall in a DST gap on the next day and roll into the day after.
+    const next = this.#date.startOf('day').plus({ days: 1 });
+    this.#date = next.hour === 0 && next.minute === 0 ? next : next.startOf('day');
   }
 
   /**

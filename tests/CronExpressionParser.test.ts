@@ -252,6 +252,19 @@ describe('CronExpressionParser', () => {
       expect(fields.dayOfWeek.values).toEqual([1, 2, 3, 6]);
     });
 
+    test('sunday at the end of a named range is day 7', () => {
+      const values = (expression: string) => CronExpressionParser.parse(expression).fields.dayOfWeek.values;
+      expect(values('0 0 * * MON-SUN')).toEqual(values('0 0 * * 1-7'));
+      expect(values('0 0 * * FRI-SUN')).toEqual(values('0 0 * * 5-7'));
+      expect(values('0 0 * * sat-sun')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * 6-SUN')).toEqual(values('0 0 * * 6-7'));
+      expect(values('0 0 * * MON-SUN/2')).toEqual(values('0 0 * * 1-7/2'));
+      // A range starting on Sunday still means Sunday only
+      expect(values('0 0 * * SUN-SUN')).toEqual([0]);
+      expect(values('0 0 * * 0-SUN')).toEqual([0]);
+      expect(values('0 0 * * SUN-TUE')).toEqual([0, 1, 2]);
+    });
+
     test.each([
       ['0 12 * * SUN6', 'SUN6'],
       ['0 12 * * 6SUN', '6SUN'],
@@ -348,6 +361,21 @@ describe('CronExpressionParser', () => {
           'Constraint error, invalid dayOfWeek occurrence number (#)',
         );
       }
+    });
+
+    test.each(['1#1.5', 'MON#0x2', 'MON#2e0', 'MON#+2', 'MON#2.0'])(
+      'rejects occurrence numbers with non-digit characters - %s',
+      (value) => {
+        expect(() => CronExpressionParser.parse(`0 0 0 ? * ${value}`)).toThrow(
+          'Constraint error, invalid dayOfWeek occurrence number (#)',
+        );
+      },
+    );
+
+    test('accepts a leading zero in the occurrence number', () => {
+      const interval = CronExpressionParser.parse('0 0 0 ? * 1#02', { currentDate: '2026-01-01T00:00:00Z', tz: 'UTC' });
+      expect(interval.fields.dayOfWeek.nthDay).toBe(2);
+      expect(interval.next().toISOString()).toBe('2026-01-12T00:00:00.000Z');
     });
 
     test('both dayOfMonth and dayOfWeek used together in strict mode', () => {
@@ -641,6 +669,13 @@ describe('CronExpressionParser', () => {
 
     const next = interval.next();
     expect(next.getFullYear()).toEqual(date.getFullYear());
+  });
+
+  test('@midnight is resolved like @daily', () => {
+    const options = { currentDate: new Date('2026-01-01T12:00:00Z'), tz: 'UTC' };
+    const expression = CronExpressionParser.parse('@midnight', options);
+    expect(expression.stringify(true)).toEqual('0 0 0 * * *');
+    expect(expression.next().toISOString()).toEqual('2026-01-02T00:00:00.000Z');
   });
 
   test('limited with start and end date in forward direction', () => {
@@ -1474,6 +1509,12 @@ describe('CronExpressionParser', () => {
     });
   });
 
+  test('throws on an invalid timezone when no date is given', () => {
+    expect(() => CronExpressionParser.parse('0 0 * * *', { tz: 'Europe/Londn' })).toThrow(
+      'CronDate: invalid timezone: Europe/Londn',
+    );
+  });
+
   describe('prev date', () => {
     test('prev should match correctly (issue #98) when milliseconds are greater than 0', () => {
       const options = {
@@ -1903,6 +1944,40 @@ describe('CronExpressionParser', () => {
       expect(interval.prev().toISOString()).toEqual('2025-10-25T23:30:00.000Z');
       expect(interval.prev().toISOString()).toEqual('2025-10-25T00:30:00.000Z');
     });
+
+    test.each([
+      ['America/Toronto', '0 10 1 * * *', '2020-11-01T06:05:00Z', '2020-11-02T06:10:00.000Z'],
+      ['Europe/Berlin', '0 30 2 * * *', '2025-10-26T01:05:00Z', '2025-10-27T01:30:00.000Z'],
+      ['America/Havana', '0 10 0 * * *', '2025-11-02T05:00:00Z', '2025-11-03T05:10:00.000Z'],
+      ['Australia/Lord_Howe', '0 45 1 * * *', '2025-04-05T15:00:00Z', '2025-04-06T15:15:00.000Z'],
+      ['Antarctica/Troll', '0 30 2 * * *', '2025-10-26T02:05:00Z', '2025-10-27T02:30:00.000Z'],
+    ])(
+      'next() skips the later copy of repeated time when starting inside it - %s, %s, %s',
+      (tz, expression, currentDate, expected) => {
+        const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+
+        expect(interval.next().toISOString()).toEqual(expected);
+        expect(interval.includesDate(new Date(expected))).toBeTruthy();
+      },
+    );
+
+    test.each(['2020-11-01T05:55:00.000Z', '2020-11-01T06:00:00.000Z'])(
+      'next() skips the repeated hour when the search starts inside it (#273) - %s',
+      (currentDate) => {
+        const limited = CronExpressionParser.parse('* 10 1 * * 0', {
+          currentDate,
+          endDate: '2020-11-01T06:30:00.000Z',
+          tz: 'America/Toronto',
+        });
+        expect(() => limited.next()).toThrow(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+
+        const interval = CronExpressionParser.parse('0 10 1 * * *', {
+          currentDate,
+          tz: 'America/Toronto',
+        });
+        expect(interval.next().toISOString()).toEqual('2020-11-02T06:10:00.000Z');
+      },
+    );
 
     test('works on DST end 2016-10-30 00:00:01 - 0 * 30 * *', () => {
       const options: CronExpressionOptions = {
@@ -2683,6 +2758,35 @@ describe('CronExpressionParser', () => {
           expect(interval.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
           expect(interval.stringify(true)).toBe('0 0 0 * * 0-6');
         }
+      });
+
+      test.each([
+        ['0H * * * *', '0H'],
+        ['1H * * * *', '1H'],
+        ['H0 * * * *', 'H0'],
+        ['0H/15 * * * *', '0H/15'],
+        ['0H(0-5) * * * *', '0H(0-5)'],
+        ['H(0-5)0 * * * *', 'H(0-5)0'],
+        ['5,10H * * * *', '5,10H'],
+        ['* 1H * * *', '1H'],
+        ['0 0 0H * *', '0H'],
+        ['0 0 * 0H *', '0H'],
+        ['0 0 * * 0H', '0H'],
+        ['0 0 * * HL', 'HL'],
+        ['0 0 * * SUN-H', '0-H'],
+        ['H-30 * * * *', 'H-30'],
+        ['1-H * * * *', '1-H'],
+        ['HH * * * *', 'HH'],
+        ['H/5/2 * * * *', 'H/5/2'],
+      ])('hashed token inside a value - %s', (expression, value) => {
+        expect(() => CronExpressionParser.parse(expression)).toThrow(`Invalid hashed value, got value: ${value}`);
+      });
+
+      test.each([
+        ['H(0-10),H(30-40) * * * *', '6,36 * * * *'],
+        ['0,H(10-20),45 * * * *', '0,16,45 * * * *'],
+      ])('hashed token as list items still parses - %s', (expression, expected) => {
+        expect(CronExpressionParser.parse(expression, { hashSeed: 'F00D' }).stringify()).toBe(expected);
       });
     });
 

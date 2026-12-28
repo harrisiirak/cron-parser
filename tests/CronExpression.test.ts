@@ -75,6 +75,14 @@ describe('CronExpression', () => {
     expect(dates.length).toBe(3);
   });
 
+  test.each([2.5, -2.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'should reject a non-integer take limit (%s) instead of rounding it or looping forever',
+    (limit) => {
+      const cronExpression = new CronExpression(fields, options);
+      expect(() => cronExpression.take(limit)).toThrow('take limit must be a finite integer');
+    },
+  );
+
   test('should reset the current date to a new date', () => {
     const cronExpression = new CronExpression(fields, options);
     const newDate = new Date('2023-01-01T00:00:00Z');
@@ -322,6 +330,17 @@ describe('CronExpression', () => {
 
       const prevDate = cronExpression.prev();
       expect(prevDate.toISOString()).toBe('2021-01-31T00:00:00.000Z');
+    });
+
+    test('should clamp the default current date to endDate when endDate is in the past', () => {
+      const cronExpression = new CronExpression(fields, { endDate: '2022-01-01T00:00:00Z' });
+
+      expect(cronExpression.hasNext()).toBe(false);
+      expect(cronExpression.hasPrev()).toBe(true);
+      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
+
+      cronExpression.reset();
+      expect(cronExpression.prev().toISOString()).toBe('2021-01-31T00:00:00.000Z');
     });
 
     test('should retain the current date when it is within the bounds', () => {
@@ -819,6 +838,23 @@ describe('CronExpression', () => {
     });
   });
 
+  describe('DST handling - America/Nuuk (change late in the evening)', () => {
+    test('should not skip the run on the day before a change at 23:00', () => {
+      const expression = '0 12 * * *';
+      let date = new Date('2024-03-30T01:00:00Z');
+      const results: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
+        results.push(date.toISOString());
+      }
+      expect(results).toEqual([
+        '2024-03-30T14:00:00.000Z',
+        '2024-03-31T13:00:00.000Z',
+        '2024-04-01T13:00:00.000Z',
+      ]);
+    });
+  });
+
   describe('DST handling - America/Nuuk (prev() across a change late in the evening)', () => {
     // On 2024-03-30 the clock jumps from 23:00 (-02:00) to 00:00 (-01:00) on 31 March.
     test.each([
@@ -839,6 +875,16 @@ describe('CronExpression', () => {
         '2024-03-30T05:15:00.000Z',
         '2024-03-29T05:15:00.000Z',
       ]);
+    });
+  });
+
+  describe('DST handling - America/Havana (fall-back at midnight)', () => {
+    test('should keep the first copy of a time repeated by a midnight fall-back', () => {
+      const interval = CronExpressionParser.parse('30 0 * * *', {
+        currentDate: new Date('2025-11-01T16:00:00Z'),
+        tz: 'America/Havana',
+      });
+      expect(interval.next().toDate().toISOString()).toBe('2025-11-02T04:30:00.000Z');
     });
   });
 

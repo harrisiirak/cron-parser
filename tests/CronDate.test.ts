@@ -20,6 +20,26 @@ describe('CronDate', () => {
     expect(new CronDate(0, 'UTC').toISOString()).toBe('1970-01-01T00:00:00.000Z');
   });
 
+  test('rejects an invalid timezone with or without a timestamp', () => {
+    const message = 'CronDate: invalid timezone: Europe/Londn';
+
+    expect(() => new CronDate(undefined, 'Europe/Londn')).toThrow(message);
+    expect(() => new CronDate(new CronDate(0, 'UTC'), 'Europe/Londn')).toThrow(message);
+    expect(() => new CronDate(new Date(0), 'Europe/Londn')).toThrow(message);
+    expect(() => new CronDate(0, 'Europe/Londn')).toThrow(message);
+    expect(() => new CronDate('2026-01-01T00:00:00Z', 'Europe/Londn')).toThrow(message);
+  });
+
+  test('reports an invalid timestamp when the timezone is valid', () => {
+    expect(() => new CronDate('not a date', 'Europe/London')).toThrow('CronDate: unhandled timestamp: not a date');
+    expect(() => new CronDate(new Date(NaN), 'Europe/London')).toThrow('CronDate: unhandled timestamp: Invalid Date');
+  });
+
+  test('accepts a fixed offset as the timezone', () => {
+    expect(new CronDate(undefined, 'UTC+3').getUTCOffset()).toBe(180);
+    expect(new CronDate(0, 'UTC+3').getHours()).toBe(3);
+  });
+
   test('addSecond should succeed', () => {
     const date1 = new CronDate(new Date('2021-12-30T00:59:58.000-00:00'), 'UTC');
     date1.addSecond();
