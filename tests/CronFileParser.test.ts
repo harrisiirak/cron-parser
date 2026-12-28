@@ -1,11 +1,9 @@
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import { CronFileParser } from '../src/CronFileParser';
 import { CronDate } from '../src/CronDate';
 import { PredefinedExpressions } from '../src/CronExpressionParser';
-
-jest.mock('fs/promises');
-jest.mock('fs');
 
 const mockInvalidFileContent = `
   FOO=bar
@@ -27,7 +25,7 @@ const mockCrontabExampleContent = `
 describe('CronFileParser', () => {
   beforeEach(() => {
     // Mock fs/promises
-    (fsPromises.readFile as jest.Mock).mockImplementation((path: string) => {
+    vi.spyOn(fsPromises, 'readFile').mockImplementation((path: unknown) => {
       if (path === 'tests/crontab.example') {
         return Promise.resolve(mockCrontabExampleContent);
       }
@@ -35,7 +33,7 @@ describe('CronFileParser', () => {
     });
 
     // Mock fs
-    (fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
+    vi.spyOn(fs, 'readFileSync').mockImplementation((path: unknown) => {
       if (path === 'tests/crontab.example') {
         return mockCrontabExampleContent;
       }
@@ -47,7 +45,7 @@ describe('CronFileParser', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe.each(['parseFile', 'parseFileSync'] as const)('%s field separators', (method) => {
@@ -58,9 +56,9 @@ describe('CronFileParser', () => {
     ])('preserves a weekday schedule with $name', async ({ separator }) => {
       const content = ` \t${['15', '9', '*', '*', '1-5', '/usr/bin/report'].join(separator)}\t \r\n`;
       if (method === 'parseFile') {
-        (fsPromises.readFile as jest.Mock).mockResolvedValueOnce(content);
+        (fsPromises.readFile as Mock).mockResolvedValueOnce(content);
       } else {
-        (fs.readFileSync as jest.Mock).mockReturnValueOnce(content);
+        (fs.readFileSync as Mock).mockReturnValueOnce(content);
       }
 
       const result = await CronFileParser[method]('tests/crontab.example');
@@ -77,7 +75,7 @@ describe('CronFileParser', () => {
 
   describe('variable detection', () => {
     const parse = (content: string) => {
-      (fs.readFileSync as jest.Mock).mockReturnValueOnce(content);
+      (fs.readFileSync as Mock).mockReturnValueOnce(content);
       return CronFileParser.parseFileSync('tests/crontab.example');
     };
 
@@ -109,7 +107,7 @@ describe('CronFileParser', () => {
 
   describe('variable quotes', () => {
     const parse = (content: string) => {
-      (fs.readFileSync as jest.Mock).mockReturnValueOnce(content);
+      (fs.readFileSync as Mock).mockReturnValueOnce(content);
       return CronFileParser.parseFileSync('tests/crontab.example');
     };
 
@@ -171,7 +169,7 @@ describe('CronFileParser', () => {
     });
 
     test('keeps a line named __proto__ as an own property instead of replacing the prototype', () => {
-      (fs.readFileSync as jest.Mock).mockReturnValueOnce(['__proto__', '__proto__=polluted', 'ok=1'].join('\n'));
+      (fs.readFileSync as Mock).mockReturnValueOnce(['__proto__', '__proto__=polluted', 'ok=1'].join('\n'));
       const result = CronFileParser.parseFileSync('./temp-proto.txt');
 
       expect(Object.getPrototypeOf(result.errors)).toBe(Object.prototype);
@@ -198,7 +196,7 @@ describe('CronFileParser', () => {
 
   describe('nickname schedules', () => {
     const parse = (content: string) => {
-      (fs.readFileSync as jest.Mock).mockReturnValueOnce(content);
+      (fs.readFileSync as Mock).mockReturnValueOnce(content);
       return CronFileParser.parseFileSync('tests/crontab.example');
     };
 

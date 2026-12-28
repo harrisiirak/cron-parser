@@ -1,3 +1,4 @@
+import { describe, expect, it, test } from 'vitest';
 import CronDate from '../src/CronDate';
 import { CronExpression, CronExpressionOptions, TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE } from '../src/CronExpression';
 import { CronExpressionParser } from '../src/CronExpressionParser';

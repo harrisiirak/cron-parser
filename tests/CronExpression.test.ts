@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, test, vi, type MockInstance } from 'vitest';
 import {
   CronExpression,
   CronExpressionOptions,
@@ -6,7 +7,6 @@ import {
 } from '../src/CronExpression';
 import { CronDate, TimeUnit } from '../src/CronDate';
 import { CronFieldCollection, CronFields } from '../src/CronFieldCollection';
-import { expect } from '@jest/globals';
 import { CronDayOfMonth, CronDayOfWeek, CronHour, CronMinute, CronMonth, CronSecond } from '../src/fields';
 import CronExpressionParser from '../src';
 
@@ -175,7 +175,7 @@ describe('CronExpression', () => {
   });
 
   describe('iteration jump flows', () => {
-    let spy: jest.SpyInstance | undefined;
+    let spy: MockInstance | undefined;
 
     afterEach(() => {
       spy?.mockRestore();
@@ -186,7 +186,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T00:00:12.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const next = interval.next();
       expect(next.toISOString()).toBe('2023-01-01T00:00:20.000Z');
       expect(spy).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T00:00:18.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const prev = interval.prev();
       expect(prev.toISOString()).toBe('2023-01-01T00:00:10.000Z');
       expect(spy).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T00:12:30.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const next = interval.next();
       expect(next.toISOString()).toBe('2023-01-01T00:20:00.000Z');
       expect(spy).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T00:59:30.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const next = interval.next();
       expect(next.toISOString()).toBe('2023-01-01T01:10:00.000Z');
       expect(spy).toHaveBeenCalledTimes(1);
@@ -231,7 +231,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T10:00:00.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const next = interval.next();
       expect(next.toISOString()).toBe('2023-01-02T09:00:00.000Z');
       expect(spy.mock.calls.filter((c) => c[1] === TimeUnit.Day)).toHaveLength(1);
@@ -243,7 +243,7 @@ describe('CronExpression', () => {
         currentDate: new Date('2023-01-01T06:00:00.000Z'),
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       const next = interval.next();
       expect(next.toISOString()).toBe('2023-01-01T10:00:00.000Z');
       expect(spy).not.toHaveBeenCalled();
@@ -255,7 +255,7 @@ describe('CronExpression', () => {
         tz: 'UTC',
       });
 
-      spy = jest.spyOn(CronDate.prototype, 'applyDateOperation');
+      spy = vi.spyOn(CronDate.prototype, 'applyDateOperation');
       expect(interval.next().toISOString()).toBe('2040-02-29T00:00:00.000Z');
       expect(spy.mock.calls.some((c) => c[1] === TimeUnit.Month)).toBe(true);
       expect(interval.next().toISOString()).toBe('2068-02-29T00:00:00.000Z');
@@ -502,7 +502,7 @@ describe('CronExpression', () => {
         currentDate: '2024-06-01T00:00:00Z',
         tz: 'UTC',
       });
-      const spy = jest.spyOn(CronDate.prototype, 'applyDateOperation').mockImplementation(() => undefined);
+      const spy = vi.spyOn(CronDate.prototype, 'applyDateOperation').mockImplementation(() => undefined);
       try {
         expect(() => cronExpression.next()).toThrow(LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE);
       } finally {

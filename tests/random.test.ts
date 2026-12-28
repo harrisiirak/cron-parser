@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest';
 import { seededRandom } from '../src/utils/random';
 
 describe('seededRandom', () => {

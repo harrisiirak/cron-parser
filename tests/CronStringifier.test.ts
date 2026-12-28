@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest';
 import { CronExpressionParser } from '../src/CronExpressionParser';
 import { CronFieldCollection } from '../src/CronFieldCollection';
 import { CronStringifier } from '../src/CronStringifier';

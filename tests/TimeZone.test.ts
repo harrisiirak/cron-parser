@@ -1,6 +1,7 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { OFFSET_BLOCK_MS, TimeZone } from '../src/TimeZone';
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 describe('zone offsets', () => {
   test('a missing zone name gives the system zone', () => {
@@ -99,13 +100,16 @@ describe('zone offsets', () => {
   });
 
   test('the offset lookup formats with the en-US locale', () => {
-    const spy = jest.spyOn(Intl, 'DateTimeFormat');
+    const DateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (...args) {
+      return new DateTimeFormat(...args);
+    });
     expect(TimeZone.from('Asia/Bangkok')!.offset(0)).toBe(420);
     expect(spy).toHaveBeenCalledWith('en-US', expect.objectContaining({ timeZone: 'Asia/Bangkok' }));
   });
 
   test('a repeated lookup in the same 3-day block does not ask Intl again', () => {
-    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const paris = TimeZone.from('Europe/Paris')!;
     const ms = Date.UTC(2024, 0, 1);
 
@@ -118,7 +122,7 @@ describe('zone offsets', () => {
   });
 
   test('the offset cache keeps 4096 blocks of a zone and clears when a 4097th is needed', () => {
-    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const chatham = TimeZone.from('Pacific/Chatham')!;
     for (let index = 0; index < 4096; index++) {
       chatham.offset(index * OFFSET_BLOCK_MS);
