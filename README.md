@@ -228,7 +228,7 @@ In several implementations of CRON, it's ambiguous to specify both the Day Of Mo
 To resolve this ambiguity, you can activate the strict mode of the library. When strict mode is enabled, the library enforces several validation rules:
 
 1. **Day Of Month and Day Of Week**: Prevents the simultaneous setting of both Day Of Month and Day Of Week fields
-2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week), or 5 fields when the `syntax` option does not allow a seconds field (see [Restricting Syntax](#restricting-syntax))
+2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week), or 5 fields when the `syntax` option does not allow a seconds field (see [Restricting Syntax](#restricting-syntax)). A predefined expression such as `@daily` passes, because it stands for all 6 fields.
 3. **Non-empty Expression**: Rejects empty expressions that would otherwise default to '0 \* \* \* \* \*'
 4. **Usable Hashed Range and Step**: Rejects a hash the field cannot satisfy - a range reaching outside the field, such as `H(0-5)` in day of month, or a step wider than the range it applies to, such as `H(1-5)/10` (see [Hash support](#hash-support))
 
@@ -315,10 +315,10 @@ CronExpressionParser.parse('*/5 * * * *', { syntax: { allow: ['stepValues'] } })
 // From crontab, with seconds added
 CronExpressionParser.parse('0 0 12 * * *', { syntax: { extends: 'crontab', allow: [CronSyntaxFeature.SecondsField] } });
 
-// From crontab, without Sunday as 7: 0 0 * * 7 throws
+// From crontab, without Sunday as 7: 0 0 * * 7 would throw
 CronExpressionParser.parse('0 0 * * 1', { syntax: { extends: 'crontab', deny: ['sundayAsSeven'] } });
 
-// Everything except seconds and missing fields, so 0 12 * * throws
+// Everything except seconds and missing fields: 0 12 * * would throw
 CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'all', deny: ['secondsField', 'missingFields'] } });
 ```
 
@@ -336,7 +336,9 @@ CronExpressionParser.parse('0 0 12 * * *', { syntax: 'backend' });
 try {
   CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: 'backend', deny: ['sundayAsSeven'] } });
 } catch (err) {
-  console.log(err.message); // Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: 7
+  if (err instanceof Error) {
+    console.log(err.message); // Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: 7
+  }
 }
 
 // A list allows what each of the named syntaxes allows, so this is accepted
@@ -380,8 +382,8 @@ A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 
 - `@reboot` is never accepted, because it is not a schedule.
-- A value that a list names twice is rejected as a duplicate, with or without `syntax`. That covers `0,7` in the day of week, where both name Sunday, and `1-5,3`. Real cron accepts these.
-- A day of month that never occurs is rejected, with or without `syntax`. That covers `0 0 31 2 *`, which real cron accepts and never runs.
+- A value that a list names twice is rejected as a duplicate, with or without `syntax`. That covers `0,7` in the day of week, where both name Sunday, and `1-5,3`. Real cron accepts these. The one exception is a day of month that the only listed month never has, when another listed day of the month occurs in it: `0 0 1,31,31 2 *` drops both 31s and is accepted.
+- An expression whose days of the month never occur in the listed months is rejected, with or without `syntax`, when the day of week is `*`. That covers `0 0 31 2 *`, which real cron accepts and never runs. A day of week keeps it: `0 0 31 2 1` runs on the Mondays of February, so it is accepted.
 - cronie's `~` is not supported.
 - Real cron joins the day of month and day of week with AND when either one starts with `*`, so `0 0 */2 * 1` runs only on Mondays that fall on an odd day of the month. This library runs it on every odd day and on every Monday, with or without `syntax`, because the option only accepts or rejects text and does not change what an expression means.
 
