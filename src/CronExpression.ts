@@ -195,6 +195,10 @@ export class CronExpression {
 
     // Roll over to the next/previous hour and start from the min/max allowed minute/second.
     currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
+    // The end of a DST gap can be inside an hour, and the minutes before it do not exist.
+    if (!reverse && currentDate.getMinutes() > 0) {
+      return;
+    }
     currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
     currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
   }
@@ -523,6 +527,10 @@ export class CronExpression {
         // Overshoot protection: a spring-forward step can jump 2 wall-clock hours.
         if (!reverse && currentDate.getHours() >= nextHour) break;
         if (reverse && currentDate.getHours() <= nextHour) break;
+      }
+      // A step that stops inside an hour is at the end of a DST gap, and the minutes before it do not exist.
+      if (!reverse && currentDate.getMinutes() > 0) {
+        return false;
       }
     } else {
       currentDate.setHours(nextHour);

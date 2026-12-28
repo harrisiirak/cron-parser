@@ -1836,6 +1836,26 @@ describe('CronExpressionParser', () => {
         '2026-09-26T12:00:00Z',
         ['2026-09-26T14:05:00.000Z', '2026-09-27T13:05:00.000Z'],
       ],
+      // 03:00 is skipped and runs at 04:00, after the 03:50 and 03:55 that still exist
+      [
+        'Pacific/Chatham',
+        '0 0,55 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:10:00.000Z', '2026-09-26T14:15:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 0,30,50 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:05:00.000Z', '2026-09-26T14:15:00.000Z'],
+      ],
+      // 02:00 -> 02:30, 02:35 still exists but 02:10 does not
+      [
+        'Australia/Lord_Howe',
+        '0 10,35 * * * *',
+        '2026-10-03T15:20:00Z',
+        ['2026-10-03T15:35:00.000Z', '2026-10-03T16:10:00.000Z'],
+      ],
     ])('moves only the runs that a DST gap skips - %s, %s', (tz, expression, currentDate, expected) => {
       const interval = CronExpressionParser.parse(expression, { tz, currentDate });
       expect(interval.take(2).map((date) => date.toISOString())).toEqual(expected);
@@ -1847,6 +1867,18 @@ describe('CronExpressionParser', () => {
         }
       }
       expect(included).toEqual(expected);
+    });
+
+    test('next() gets past a clock change that repeats half an hour', () => {
+      // 03:00 -> 02:30
+      const interval = CronExpressionParser.parse('0 43 3,4 * * 0', {
+        tz: 'America/Caracas',
+        currentDate: '2007-12-08T16:38:00Z',
+      });
+      expect(interval.take(2).map((date) => date.toISOString())).toEqual([
+        '2007-12-09T08:13:00.000Z',
+        '2007-12-09T09:13:00.000Z',
+      ]);
     });
 
     test('next() does not move a skipped hour past the hour the clock landed on', () => {
