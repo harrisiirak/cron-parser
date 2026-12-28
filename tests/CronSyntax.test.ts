@@ -20,12 +20,12 @@ const CRONTAB = [
   CronSyntaxFeature.SundayAsSeven,
 ];
 
-const parse = (expression: string, syntax: CronSyntaxOption) =>
-  CronExpressionParser.parse(expression, { syntax, hashSeed: 'seed' });
+const parse = (expression: string, syntax: CronSyntaxOption, hashSeed = 'seed') =>
+  CronExpressionParser.parse(expression, { syntax, hashSeed });
 
-const rejection = (expression: string, syntax: CronSyntaxOption): CronSyntaxError => {
+const rejection = (expression: string, syntax: CronSyntaxOption, hashSeed?: string): CronSyntaxError => {
   try {
-    parse(expression, syntax);
+    parse(expression, syntax, hashSeed);
   } catch (err) {
     return err as CronSyntaxError;
   }
@@ -862,10 +862,12 @@ describe('hashed values', () => {
   });
 
   test('a hash in a list does not hide a 7 beside it', () => {
-    // The helpers' seed hashes H to 0 here, and the duplicate check runs first, so this test uses another seed
-    expect(() => CronExpressionParser.parse('0 0 * * H,7', { syntax: only('hashedValues'), hashSeed: 'x' })).toThrow(
-      'Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: H,7',
-    );
+    // The default seed hashes H to 0 here, and the duplicate check runs first, so this test uses another seed
+    const error = rejection('0 0 * * H,7', only('hashedValues'), 'x');
+    expect(error).toBeInstanceOf(CronSyntaxError);
+    expect(error.feature).toBe(CronSyntaxFeature.SundayAsSeven);
+    expect(error.field).toBe('dayOfWeek');
+    expect(error.value).toBe('H,7');
   });
 
   test('the H of a weekday name is not a hash', () => {
