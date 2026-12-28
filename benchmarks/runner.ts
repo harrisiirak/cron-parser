@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import c from 'tinyrainbow';
+import { styleText } from 'node:util';
 import Table from 'cli-table3';
 import { CronExpressionParser } from '../src/CronExpressionParser';
 import { VersionManager } from './version-manager';
@@ -63,19 +63,19 @@ function formatOps(opsPerSecond: number): string {
 
 function getChangeIndicator(percentChange: number): string {
   if (Math.abs(percentChange) <= 1) {
-    return c.yellow('⟷'); // minimal change
+    return styleText('yellow', '⟷'); // minimal change
   }
   return percentChange > 0
-    ? c.green('↑') // improvement
-    : c.red('↓'); // degradation
+    ? styleText('green', '↑') // improvement
+    : styleText('red', '↓'); // degradation
 }
 
 function formatPercentage(value: number): string {
   const formatted = `${Math.abs(value).toFixed(2)}%`;
   if (Math.abs(value) <= 1) {
-    return c.yellow(formatted);
+    return styleText('yellow', formatted);
   }
-  return value > 0 ? c.green(formatted) : c.red(formatted);
+  return value > 0 ? styleText('green', formatted) : styleText('red', formatted);
 }
 
 function printStats(
@@ -140,11 +140,11 @@ function printStats(
   metrics.forEach((metric) => {
     const data = tableData[metric];
     const row = [
-      metric === 'mean' ? c.bold(metric) : metric,
-      metric === 'mean' ? c.bold(data.Old) : data.Old,
-      metric === 'mean' ? c.bold(data.New) : data.New,
-      metric === 'mean' ? c.bold(data.Change) : data.Change,
-      metric === 'mean' ? c.bold(data.Indicator) : data.Indicator,
+      metric === 'mean' ? styleText('bold', metric) : metric,
+      metric === 'mean' ? styleText('bold', data.Old) : data.Old,
+      metric === 'mean' ? styleText('bold', data.New) : data.New,
+      metric === 'mean' ? styleText('bold', data.Change) : data.Change,
+      metric === 'mean' ? styleText('bold', data.Indicator) : data.Indicator,
     ];
     table.push(row);
   });
@@ -152,11 +152,11 @@ function printStats(
   // Add op/s row
   const opsData = tableData['op/s'];
   const opsRow = [
-    c.bold('op/s'),
-    c.bold(opsData.Old),
-    c.bold(opsData.New),
-    c.bold(opsData.Change),
-    c.bold(opsData.Indicator),
+    styleText('bold', 'op/s'),
+    styleText('bold', opsData.Old),
+    styleText('bold', opsData.New),
+    styleText('bold', opsData.Change),
+    styleText('bold', opsData.Indicator),
   ];
   table.push(opsRow);
 
@@ -164,7 +164,9 @@ function printStats(
   console.log(table.toString());
 
   if (hasWarnings) {
-    console.log(c.bold(c.red(`WARNING: Overall performance degraded by ${formatPercentage(-meanPercentChange)}!`)));
+    console.log(
+      styleText(['bold', 'red'], `WARNING: Overall performance degraded by ${formatPercentage(-meanPercentChange)}!`),
+    );
   }
 
   // Save results to file
@@ -203,8 +205,10 @@ export function printSummary() {
       result.pattern,
       `${result.oldMean.toFixed(2)}ms`,
       `${result.newMean.toFixed(2)}ms`,
-      result.change > 0 ? c.green(`${result.change.toFixed(2)}%`) : c.red(`${result.change.toFixed(2)}%`),
-      result.change > 0 ? c.green('↑') : c.red('↓'),
+      result.change > 0
+        ? styleText('green', `${result.change.toFixed(2)}%`)
+        : styleText('red', `${result.change.toFixed(2)}%`),
+      result.change > 0 ? styleText('green', '↑') : styleText('red', '↓'),
       formatOps(result.oldOps),
       formatOps(result.newOps),
     ]);

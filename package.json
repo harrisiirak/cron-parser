@@ -47,7 +47,6 @@
     "jest": "^30.5.2",
     "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
-    "tinyrainbow": "^3.2.1",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsd": "^0.33.0",
