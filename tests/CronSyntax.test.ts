@@ -574,6 +574,22 @@ describe('the syntax error', () => {
       'Syntax error, a predefined expression is not allowed, got expression: @daily',
     );
   });
+
+  test('a predefined expression leaves the field property out', () => {
+    expect('field' in rejection('@daily', 'posix')).toBe(false);
+  });
+
+  test('a second in a predefined expression leaves the field property out', () => {
+    expect('field' in rejection('@secondly', { allow: ['extraPredefinedExpressions'] })).toBe(false);
+  });
+
+  test('a missing field leaves the field property out', () => {
+    expect('field' in rejection('0 12 * *', 'posix')).toBe(false);
+  });
+
+  test('a rejected field keeps the field property', () => {
+    expect('field' in rejection('0 0 12 * * *', 'crontab')).toBe(true);
+  });
 });
 
 describe('the order of errors', () => {

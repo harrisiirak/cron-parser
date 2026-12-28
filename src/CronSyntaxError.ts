@@ -26,7 +26,8 @@ const FEATURE_WORDS: Record<CronSyntaxFeature, string> = {
  */
 export class CronSyntaxError extends Error {
   readonly feature: CronSyntaxFeature;
-  readonly field?: keyof RawCronFields;
+  // Declared rather than a class field, so that the property is absent when no field was written
+  declare readonly field?: keyof RawCronFields;
   readonly value: string;
 
   /**
@@ -44,7 +45,9 @@ export class CronSyntaxError extends Error {
     );
     this.name = 'CronSyntaxError';
     this.feature = feature;
-    this.field = field;
+    if (field !== undefined) {
+      this.field = field;
+    }
     this.value = value;
   }
 }
