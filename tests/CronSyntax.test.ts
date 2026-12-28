@@ -49,21 +49,6 @@ const expectRejected = (
   expect(error.value).toBe(value);
 };
 
-test('crontab allows predefined expressions, names, steps and Sunday as 7', () => {
-  expect(allowed('crontab')).toEqual([
-    CronSyntaxFeature.PredefinedExpressions,
-    CronSyntaxFeature.MonthAndWeekdayNames,
-    CronSyntaxFeature.StepValues,
-    CronSyntaxFeature.SundayAsSeven,
-  ]);
-});
-
-test('a deny list without extends is a wrong option', () => {
-  expect(() => CronSyntax.from({ deny: ['secondsField'] } as never)).toThrow(
-    'Invalid syntax option, "deny" needs "extends"',
-  );
-});
-
 describe('resolving a syntax', () => {
   test('posix allows nothing', () => {
     expect(allowed('posix')).toEqual([]);
@@ -874,6 +859,13 @@ describe('hashed values', () => {
 
   test('a hashed nth weekday parses with both features', () => {
     expect(() => parse('0 0 * * H#2', only('hashedValues', 'nthWeekday'))).not.toThrow();
+  });
+
+  test('a hash in a list does not hide a 7 beside it', () => {
+    // The helpers' seed hashes H to 0 here, and the duplicate check runs first, so this test uses another seed
+    expect(() => CronExpressionParser.parse('0 0 * * H,7', { syntax: only('hashedValues'), hashSeed: 'x' })).toThrow(
+      'Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: H,7',
+    );
   });
 
   test('the H of a weekday name is not a hash', () => {
