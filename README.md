@@ -306,7 +306,7 @@ An expression is accepted when every feature it uses is allowed. A token that us
 
 A definition object builds a syntax inline. `extends` names the syntax to start from, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
 
-```ts
+```typescript
 import { CronExpressionParser, CronSyntaxFeature } from 'cron-parser';
 
 // From scratch: steps and nothing else on top of plain cron
@@ -326,14 +326,18 @@ CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'all', deny: ['seco
 
 `CronExpressionParser.registerSyntax()` stores a syntax under a name for the rest of the process. The name is a string or a symbol, and from then on the name works as the option or under `extends`:
 
-```ts
+```typescript
 import { CronExpressionParser } from 'cron-parser';
 
 CronExpressionParser.registerSyntax('backend', { extends: 'crontab', allow: ['secondsField'] });
 CronExpressionParser.parse('0 0 12 * * *', { syntax: 'backend' });
 
 // Throws: Sunday as 7 is denied
-CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: 'backend', deny: ['sundayAsSeven'] } });
+try {
+  CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: 'backend', deny: ['sundayAsSeven'] } });
+} catch (err) {
+  console.log(err.message); // Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: 7
+}
 
 // A list allows what each of the named syntaxes allows, so this is accepted
 CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: ['crontab', 'backend'] } });
@@ -347,16 +351,16 @@ CronExpressionParser.parse('0 0 * * 7', { syntax: PREVIEW });
 A symbol never equals a string or another symbol, even one with the same description, so a package can register a symbol without clashing with a name another package uses.
 
 - Registering the same definition under a name again does nothing, so code that runs twice, such as under hot reload, keeps working.
-- Registering a different definition under a name that is taken throws.
+- Registering a definition with different features under a name that is taken throws.
 - The presets `posix`, `crontab` and `all` cannot be registered.
 - The definition is required, and `undefined` throws.
 - The features of a definition are fixed when it is registered, so each name it extends must already exist.
 - The second argument can also be a name, which makes an alias, as in `registerSyntax('everything', 'all')`.
 - The registry belongs to the loaded copy of the library, so two installed copies of cron-parser in one process each keep their own names.
 
-A rejected expression throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression.
+An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
 
-```ts
+```typescript
 import { CronExpressionParser, CronSyntaxError } from 'cron-parser';
 
 try {
@@ -373,10 +377,11 @@ try {
 
 A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set. The one exception is the field count in [strict mode](#strict-mode), which is five instead of six when the syntax does not allow a seconds field.
 
-`crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the differences from real cron:
+`crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 
 - `@reboot` is never accepted, because it is not a schedule.
-- Real cron accepts `0,7` in the day of week. This library rejects it as a duplicate value, with or without `syntax`.
+- A value that a list names twice is rejected as a duplicate, with or without `syntax`. That covers `0,7` in the day of week, where both name Sunday, and `1-5,3`. Real cron accepts these.
+- A day of month that never occurs is rejected, with or without `syntax`. That covers `0 0 31 2 *`, which real cron accepts and never runs.
 - cronie's `~` is not supported.
 - Real cron joins the day of month and day of week with AND when either one starts with `*`, so `0 0 */2 * 1` runs only on Mondays that fall on an odd day of the month. This library runs it on every odd day and on every Monday, with or without `syntax`, because the option only accepts or rejects text and does not change what an expression means.
 
@@ -384,7 +389,7 @@ A validator is best built from scratch or from `crontab`. `all` gets every featu
 
 `stringify()` can return text outside the syntax. `0,15,30,45 * * * *` passes `posix`, and it stringifies to `*/15 * * * *`, which uses steps:
 
-```ts
+```typescript
 import { CronExpressionParser } from 'cron-parser';
 
 CronExpressionParser.parse('0,15,30,45 * * * *', { syntax: 'posix' }).stringify(); // "*/15 * * * *"
