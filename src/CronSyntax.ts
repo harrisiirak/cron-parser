@@ -444,18 +444,23 @@ export class CronSyntax {
   }
 
   /**
-   * Tells whether a value is a plain object, as opposed to `null`, an array or another kind of object. An object from
-   * another realm, such as an iframe or a `vm` context, is plain too.
+   * Tells whether a value is a plain object: one with no prototype, or with the `Object.prototype` of its realm. A realm
+   * is another context, such as an iframe or a `vm` context. Arrays and objects that inherit from a custom prototype are
+   * not plain.
    *
    * @param {unknown} value - Value to check.
-   * @returns {boolean} `true` for an object with no prototype, or whose prototype has no prototype of its own.
+   * @returns {boolean} `true` for a plain object.
    * @private
    */
   static #isPlainObject(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return false;
     }
-    const prototype: unknown = Object.getPrototypeOf(value);
-    return prototype === null || Object.getPrototypeOf(prototype) === null;
+    const prototype = Object.getPrototypeOf(value) as object | null;
+    if (prototype === null) {
+      return true;
+    }
+    // Only a root Object.prototype has its own isPrototypeOf, in any realm
+    return Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype, 'isPrototypeOf');
   }
 }

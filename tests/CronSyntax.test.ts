@@ -172,6 +172,15 @@ describe('a wrong syntax option', () => {
     expect(() => CronSyntax.from(runInNewContext("['crontab']") as never)).toThrow(WRONG_OPTION);
   });
 
+  test('an array without a prototype is a wrong option', () => {
+    expect(() => CronSyntax.from(Object.setPrototypeOf(['crontab'], null) as never)).toThrow(WRONG_OPTION);
+  });
+
+  test('an object that inherits from a custom prototype is a wrong option', () => {
+    const parent = Object.assign(Object.create(null) as object, { extends: 'all' });
+    expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
+  });
+
   test('a class instance is a wrong option', () => {
     class Definition {}
     expect(() => CronSyntax.from(new Definition() as never)).toThrow(WRONG_OPTION);
