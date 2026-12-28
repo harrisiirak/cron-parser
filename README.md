@@ -284,7 +284,7 @@ A preset is one name for a common syntax:
 
 `all` accepts everything the parser accepts without the option, so it is the base to extend with `deny`.
 
-Each feature has an enum member, and the string of the member works too:
+A feature can be given as the `CronSyntaxFeature` member or as its string. Both mean the same, and the same goes for the presets:
 
 | `CronSyntaxFeature` member   | String                       | Accepts                                                                                                     | Example                                          |
 | ---------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -307,19 +307,34 @@ An expression is accepted when every feature it uses is allowed. A token that us
 A definition object builds a syntax inline. `extends` names the syntax to start from, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
 
 ```typescript
-import { CronExpressionParser, CronSyntaxFeature } from 'cron-parser';
+import { CronExpressionParser } from 'cron-parser';
 
 // From scratch: steps and nothing else on top of plain cron
 CronExpressionParser.parse('*/5 * * * *', { syntax: { allow: ['stepValues'] } });
 
 // From crontab, with seconds added
-CronExpressionParser.parse('0 0 12 * * *', { syntax: { extends: 'crontab', allow: [CronSyntaxFeature.SecondsField] } });
+CronExpressionParser.parse('0 0 12 * * *', { syntax: { extends: 'crontab', allow: ['secondsField'] } });
 
 // From crontab, without Sunday as 7: 0 0 * * 7 would throw
 CronExpressionParser.parse('0 0 * * 1', { syntax: { extends: 'crontab', deny: ['sundayAsSeven'] } });
 
 // Everything except seconds and missing fields: 0 12 * * would throw
 CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'all', deny: ['secondsField', 'missingFields'] } });
+```
+
+The same kind of definition with enum members only:
+
+```typescript
+import { CronExpressionParser, CronSyntaxFeature, CronSyntaxPreset, type CronSyntaxOption } from 'cron-parser';
+
+// From crontab, with seconds and the last day added, and without Sunday as 7
+const syntax: CronSyntaxOption = {
+  extends: CronSyntaxPreset.Crontab,
+  allow: [CronSyntaxFeature.SecondsField, CronSyntaxFeature.LastDay],
+  deny: [CronSyntaxFeature.SundayAsSeven],
+};
+
+CronExpressionParser.parse('0 0 12 L * *', { syntax });
 ```
 
 `deny` needs `extends`, so `{ deny: ['stepValues'] }` throws. A feature in both `allow` and `deny` throws too, and so does a key other than `extends`, `allow` and `deny`. In TypeScript a misspelt feature does not compile, but a misspelt syntax name does, and it throws when `parse()` runs.
