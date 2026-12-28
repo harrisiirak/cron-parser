@@ -278,6 +278,18 @@ describe('a wrong syntax option', () => {
     );
   });
 
+  test('an object with a broken toString in allow is an unknown feature', () => {
+    expect(() => CronSyntax.from({ allow: [{ toString: null }] } as never)).toThrow(
+      'Invalid syntax option, unknown feature: object',
+    );
+  });
+
+  test('an object with a broken toString in deny is an unknown feature', () => {
+    expect(() => CronSyntax.from({ extends: 'all', deny: [{ toString: null }] } as never)).toThrow(
+      'Invalid syntax option, unknown feature: object',
+    );
+  });
+
   test('an unknown feature in deny is a wrong option', () => {
     expect(() => CronSyntax.from({ extends: 'all', deny: ['stepValue'] } as never)).toThrow(
       'Invalid syntax option, unknown feature: stepValue',
@@ -436,6 +448,12 @@ describe('registering a syntax', () => {
       'Invalid syntax option, unknown feature: stepValue',
     );
     expect(() => CronSyntax.from(name)).toThrow('Invalid syntax option, unknown syntax');
+  });
+
+  test('an object with a broken toString in a registered definition is an unknown feature', () => {
+    expect(() => CronSyntax.register('registered-broken-feature', { allow: [{ toString: null }] } as never)).toThrow(
+      'Invalid syntax option, unknown feature: object',
+    );
   });
 
   test('a name is unknown until it is registered', () => {

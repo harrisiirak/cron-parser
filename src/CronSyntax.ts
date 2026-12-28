@@ -391,7 +391,7 @@ export class CronSyntax {
     const features: CronSyntaxFeature[] = [];
     for (const item of value) {
       if (!CronSyntax.#isFeature(item)) {
-        throw new Error(`Invalid syntax option, unknown feature: ${String(item)}`);
+        throw new Error(`Invalid syntax option, unknown feature: ${CronSyntax.#describe(item)}`);
       }
       features.push(item);
     }
@@ -430,6 +430,19 @@ export class CronSyntax {
    */
   static #isRegistrableName(value: unknown): value is string | symbol {
     return typeof value === 'symbol' || (typeof value === 'string' && value !== '');
+  }
+
+  /**
+   * Names a value for an error message. An object is named by its type, because converting it to text can run its own
+   * `toString`, which may be missing or broken.
+   *
+   * @param {unknown} value - Value to name.
+   * @returns {string} The text of a primitive, or the type of an object or function.
+   * @private
+   */
+  static #describe(value: unknown): string {
+    const isObject = (typeof value === 'object' && value !== null) || typeof value === 'function';
+    return isObject ? typeof value : String(value);
   }
 
   /**
