@@ -97,18 +97,6 @@ export class CronDate {
   }
 
   /**
-   * Records the daylight savings start window when this date is already in the hour the clock landed on,
-   * so a search that starts there knows the skipped hours without stepping over them.
-   */
-  recordDstStart(): void {
-    const skippedHour = this.getSkippedHour();
-    if (skippedHour !== null) {
-      this.#dstStart = skippedHour;
-      this.#dstStartLandingHour = this.getHours();
-    }
-  }
-
-  /**
    * Discards the recorded daylight savings start window. The two halves are
    * only meaningful together, so neither is writable on its own.
    */
@@ -374,8 +362,8 @@ export class CronDate {
   }
 
   /**
-   * Returns the first hour of this day skipped by a forward offset change, such as the start of DST,
-   * when this instant is in the hour the clock landed on.
+   * Returns the first hour skipped by a forward offset change, such as the start of DST,
+   * when this instant is in the hour the clock landed on. A gap that ends after midnight starts on the previous day.
    *
    * @returns {number | null} The first skipped hour, or null when no whole hour was skipped right before this one
    */
@@ -388,8 +376,8 @@ export class CronDate {
       return null;
     }
 
-    const skippedHour = Math.max(0, Math.ceil(hour - shift / 60));
-    return skippedHour < hour ? skippedHour : null;
+    const skippedHour = Math.ceil(hour - shift / 60);
+    return skippedHour < hour ? (skippedHour + 24) % 24 : null;
   }
 
   /**

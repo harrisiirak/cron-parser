@@ -1773,6 +1773,8 @@ describe('CronExpressionParser', () => {
       ['America/Santiago', '0 30 0 * * *', '2026-09-06T01:05:00-03:00', '2026-09-06T04:30:00.000Z'],
       // 01:00 -> 03:00, two hours are skipped
       ['Antarctica/Troll', '0 30 1 * * *', '2026-03-29T03:05:00+02:00', '2026-03-29T01:30:00.000Z'],
+      // 23:00 -> 00:00, so the skipped hour is the last one of the previous day
+      ['America/Nuuk', '0 30 23 * * *', '2026-03-29T00:05:00-01:00', '2026-03-29T01:30:00.000Z'],
     ])(
       'next() finds the rest of a skipped hour when starting after the DST gap - %s, %s, %s',
       (tz, expression, currentDate, expected) => {
@@ -1798,6 +1800,7 @@ describe('CronExpressionParser', () => {
       ['America/New_York', '0 */15 2-4 * * 0', '2026-03-08T00:00:00-05:00'],
       ['America/Santiago', '0 */15 0 * * *', '2026-09-05T12:00:00-04:00'],
       ['Antarctica/Troll', '0 */15 1,2 * * *', '2026-03-29T00:00:00Z'],
+      ['America/Nuuk', '0 */15 23 * * *', '2026-03-28T12:00:00-02:00'],
     ])(
       'parsing again on every run gives the same dates as one iterator across a DST gap - %s, %s',
       (tz, expression, currentDate) => {

@@ -1,4 +1,4 @@
-import { CronDate, TimeUnit } from '../src/CronDate';
+import { CronDate, DateMathOp, TimeUnit } from '../src/CronDate';
 import { DateTime } from 'luxon';
 
 describe('CronDate', () => {
@@ -406,6 +406,16 @@ describe('CronDate', () => {
     expect(new CronDate(new Date('2025-10-26T02:30:00Z'), 'Antarctica/Troll').getRepeatedTimeShift()).toBe(120);
   });
 
+  test('dstStart and dstStartLandingHour hold the hours skipped by a forward step', () => {
+    const date = new CronDate(new Date('2026-03-08T06:30:00.000Z'), 'America/New_York');
+    expect(date.dstStart).toBeNull();
+    expect(date.dstStartLandingHour).toBeNull();
+
+    date.applyDateOperation(DateMathOp.Add, TimeUnit.Hour);
+    expect(date.dstStart).toBe(2);
+    expect(date.dstStartLandingHour).toBe(3);
+  });
+
   test('getSkippedHour returns the first skipped hour only in the hour the clock landed on', () => {
     // 02:00 -> 03:00
     expect(new CronDate(new Date('2025-03-30T00:30:00Z'), 'Europe/Berlin').getSkippedHour()).toBeNull();
@@ -417,9 +427,11 @@ describe('CronDate', () => {
     // 00:00 -> 01:00
     expect(new CronDate(new Date('2025-09-07T04:30:00Z'), 'America/Santiago').getSkippedHour()).toBe(0);
     // 23:00 -> 00:00, the skipped hour belongs to the previous day
-    expect(new CronDate(new Date('2024-03-31T01:30:00Z'), 'America/Nuuk').getSkippedHour()).toBeNull();
+    expect(new CronDate(new Date('2024-03-31T01:30:00Z'), 'America/Nuuk').getSkippedHour()).toBe(23);
     // 02:00 -> 02:30, no whole hour is skipped
     expect(new CronDate(new Date('2025-10-04T15:40:00Z'), 'Australia/Lord_Howe').getSkippedHour()).toBeNull();
+    // 02:30 -> 03:00, no whole hour is skipped
+    expect(new CronDate(new Date('2016-05-01T07:30:00Z'), 'America/Caracas').getSkippedHour()).toBeNull();
     // 03:00 -> 02:00
     expect(new CronDate(new Date('2025-10-26T01:30:00Z'), 'Europe/Berlin').getSkippedHour()).toBeNull();
   });
