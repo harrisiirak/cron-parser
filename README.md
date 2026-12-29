@@ -49,6 +49,8 @@ npm install cron-parser
 
 The value after `#` must be a decimal integer from 1 to 5, specifying the occurrence of the weekday within the month.
 
+When stringifying fields with an nth occurrence, a whole week is written as `*#n`. A partial list of multiple weekdays with `nthDayOfWeek` cannot be represented and throws instead of changing the schedule.
+
 ### Predefined Expressions
 
 | Expression  | Description                               | Equivalent      |
@@ -75,6 +77,8 @@ The value after `#` must be a decimal integer from 1 to 5, specifying the occurr
 | day of month | 1-31   | `*` `?` `,` `-` `/` `H` `L`     |                                |
 | month        | 1-12   | `*` `?` `,` `-` `/` `H`         | `JAN`-`DEC`                    |
 | day of week  | 0-7    | `*` `?` `,` `-` `/` `H` `L` `#` | `SUN`-`SAT` (0 or 7 is Sunday) |
+
+In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SUN` and `7-SUN` both select only Sunday.
 
 ## Options
 

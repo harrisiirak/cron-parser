@@ -1,5 +1,23 @@
 # Changelog
 
+## v5.12.1 - 2026-12-27
+
+### What's Changed
+* fix: reject an invalid timezone when no date is given by @thaheerhussain18 in https://github.com/harrisiirak/cron-parser/pull/514
+* fix(parser): reject non-digit weekday occurrence numbers by @salfetka-gold in https://github.com/harrisiirak/cron-parser/pull/515
+* fix: limit the default current date to endDate by @bardrop in https://github.com/harrisiirak/cron-parser/pull/518
+* fix: skip the later pass of a repeated DST hour in next() by @nococn in https://github.com/harrisiirak/cron-parser/pull/502
+* fix: expand wildcard day overrides for the destination month by @cangercat in https://github.com/harrisiirak/cron-parser/pull/527
+* fix(parser): treat Sunday as day 7 at the end of a named range by @Blaxk-C137 in https://github.com/harrisiirak/cron-parser/pull/510
+
+### New Contributors
+* @thaheerhussain18 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/514
+* @salfetka-gold made their first contribution in https://github.com/harrisiirak/cron-parser/pull/515
+* @nococn made their first contribution in https://github.com/harrisiirak/cron-parser/pull/502
+* @cangercat made their first contribution in https://github.com/harrisiirak/cron-parser/pull/527
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.12.0...v5.12.1
+
 ## v5.12.0 - 2026-12-24
 
 ### What's Changed

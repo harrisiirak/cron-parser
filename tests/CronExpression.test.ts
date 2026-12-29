@@ -76,6 +76,14 @@ describe('CronExpression', () => {
     expect(dates.length).toBe(3);
   });
 
+  test.each([2.5, -2.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'should reject a non-integer take limit (%s) instead of rounding it or looping forever',
+    (limit) => {
+      const cronExpression = new CronExpression(fields, options);
+      expect(() => cronExpression.take(limit)).toThrow('take limit must be a finite integer');
+    },
+  );
+
   test('should reset the current date to a new date', () => {
     const cronExpression = new CronExpression(fields, options);
     const newDate = new Date('2023-01-01T00:00:00Z');
