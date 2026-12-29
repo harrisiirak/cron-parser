@@ -49,6 +49,8 @@ npm install cron-parser
 
 The value after `#` must be a decimal integer from 1 to 5, specifying the occurrence of the weekday within the month.
 
+When stringifying fields with an nth occurrence, a whole week is written as `*#n`. A partial list of multiple weekdays with `nthDayOfWeek` cannot be represented and throws instead of changing the schedule.
+
 ### Predefined Expressions
 
 | Expression  | Description                               | Equivalent      |
