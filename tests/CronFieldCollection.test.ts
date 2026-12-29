@@ -73,6 +73,20 @@ describe('CronFieldCollection', () => {
     });
   });
 
+  describe('stringifyField', () => {
+    test.each([
+      ['MON-FRI', '1-5'],
+      ['MON#2', '1#2'],
+      ['FRIL', '5L'],
+      ['SUN', '0'],
+    ])('formats the supplied weekday field (%s) independently of the collection', (input, expected) => {
+      const fields = CronExpressionParser.parse('0 0 * * *').fields;
+      const weekday = CronExpressionParser.parse(`0 0 * * ${input}`).fields.dayOfWeek;
+
+      expect(fields.stringifyField(weekday)).toBe(expected);
+    });
+  });
+
   describe('getters', () => {
     test('should access fields and assert correct types', () => {
       const cronFields = new CronFieldCollection({
