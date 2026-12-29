@@ -19,6 +19,29 @@ A JavaScript library for parsing and manipulating cron expressions. Features tim
 npm install cron-parser
 ```
 
+## Upgrading from v5 to v6
+
+| Change                                                                                                                 | What to do                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The [first `next()` or `prev()`](#date-range-handling) includes a matching `currentDate`.                              | When resuming from a previous run, pass its time plus 1 ms for `next()` or minus 1 ms for `prev()`.                    |
+| A search into a [date range](#date-range-handling) can return the matching bound.                                      | To exclude that bound, start at `startDate` plus 1 ms for `next()` or `endDate` minus 1 ms for `prev()`.               |
+| `stringify()` keeps explicit seconds, including `0`.                                                                   | Use `stringify(false)` for the old five-field output.                                                                  |
+| `7` now means Sunday in hand-built weekday fields, too.                                                                | If `[1, 7]` was meant to run on Mondays only, use `[1]`.                                                               |
+| The `DayOfWeekRange` type now accepts values like `'5L'` and rejects standalone `'L'`, which already threw at runtime. | Remove casts for [last-weekday values](#last-day-of-monthweek-support) such as `'5L'`.                                 |
+| `NaN` and `''` are no longer accepted as dates.                                                                        | Omit a missing `currentDate` to use `startDate` if set, otherwise now. Pass `Date.now()` to start from now explicitly. |
+| Luxon's global `Settings` no longer apply.                                                                             | Pass [`tz` and `currentDate`](#options) explicitly instead of setting the default zone or mocking time through Luxon.  |
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+function nextAfter(cron: string, lastRun: Date, tz: string) {
+  return CronExpressionParser.parse(cron, { currentDate: lastRun.getTime() + 1, tz }).next();
+}
+
+const lastRun = new Date('2026-01-01T12:00:00Z');
+console.log(nextAfter('0 * * * *', lastRun, 'UTC').toISOString()); // 2026-01-01T13:00:00.000Z
+```
+
 ## Cron Format
 
 ```
@@ -139,11 +162,11 @@ try {
 
 ### Date Range Handling
 
-The library provides handling of date ranges with automatic adjustment of the `currentDate`:
+The library applies date bounds while searching for matching occurrences.
 
 The first `next()` or `prev()` call includes `currentDate` when it falls exactly on a scheduled second. Later calls advance past the last returned occurrence. Calling `reset()` starts inclusive iteration again from the reset date.
 
-**startDate as fallback**: If `currentDate` is not provided but `startDate` is, the `startDate` will be used as the `currentDate`.
+**startDate as fallback**: If `currentDate` is omitted, it defaults to `startDate` when set, otherwise to the current time.
 
 ```typescript
 const options = {
@@ -153,7 +176,7 @@ const options = {
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
 
-**Automatic clamping**: If `currentDate` is outside the bounds defined by `startDate` and `endDate`, it will be automatically adjusted:
+**Searching towards the range**: If `currentDate` is before `startDate`, `next()` searches from `startDate`. If `currentDate` is after `endDate`, `prev()` searches from `endDate`. In either case a matching bound can be returned. Searching in the opposite direction is out of bounds.
 
 ```typescript
 const options = {
@@ -161,11 +184,11 @@ const options = {
   startDate: '2023-01-01T00:00:00Z',
   endDate: '2024-01-01T00:00:00Z',
 };
-// currentDate will be clamped to startDate (2023-01-01T00:00:00Z)
+// next() will search from startDate (2023-01-01T00:00:00Z)
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
 
-**Validation during iteration**: While the initial `currentDate` is automatically adjusted, the library still validates date bounds during iteration:
+**Validation during iteration**: The library validates date bounds during iteration:
 
 ```typescript
 const options = {
@@ -180,11 +203,9 @@ console.log('Next:', interval.next().toString()); // Works fine
 try {
   console.log('Next:', interval.next().toString());
 } catch (err) {
-  console.log('Error:', err.message); // "Out of the time span range"
+  console.log('Error:', err instanceof Error ? err.message : err); // "Out of the time span range"
 }
 ```
-
-This behavior simplifies working with date ranges by removing the need to manually ensure that `currentDate` is within bounds, reducing confusion and making the API more intuitive.
 
 ### Crontab File Operations
 
