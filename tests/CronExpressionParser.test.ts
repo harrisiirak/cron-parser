@@ -266,6 +266,16 @@ describe('CronExpressionParser', () => {
     });
 
     test.each([
+      ['05-SUN', '5-7'],
+      ['2,05-sun/2', '2,5-7/2'],
+      ['7-SUN', '7-7'],
+      ['00-SUN', '0-0'],
+    ])('parses %s like %s when a numeric weekday range ends in Sunday', (range, numeric) => {
+      const values = (day: string) => CronExpressionParser.parse(`0 0 * * ${day}`).fields.dayOfWeek.values;
+      expect(values(range)).toEqual(values(numeric));
+    });
+
+    test.each([
       ['0 12 * * SUN6', 'SUN6'],
       ['0 12 * * 6SUN', '6SUN'],
       ['0 12 * * 0SUN', '0SUN'],

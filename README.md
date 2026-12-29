@@ -78,6 +78,8 @@ When stringifying fields with an nth occurrence, a whole week is written as `*#n
 | month        | 1-12   | `*` `?` `,` `-` `/` `H`         | `JAN`-`DEC`                    |
 | day of week  | 0-7    | `*` `?` `,` `-` `/` `H` `L` `#` | `SUN`-`SAT` (0 or 7 is Sunday) |
 
+In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SUN` and `7-SUN` both select only Sunday.
+
 ## Options
 
 | Option      | Type                     | Description                                                                                                                 |
