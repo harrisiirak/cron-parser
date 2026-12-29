@@ -183,14 +183,16 @@ export class CronExpressionParser {
    * @returns {RawCronFields} The raw fields.
    */
   static #getRawFields(expression: string, strict: boolean): RawCronFields {
-    if (strict && !expression.length) {
+    // A whitespace-only expression is empty, like '' (which defaults, or is rejected in strict mode)
+    const trimmed = expression?.trim() ?? '';
+    if (strict && !trimmed.length) {
       throw new Error('Invalid cron expression');
     }
-    expression = expression || '0 * * * * *';
+    expression = trimmed || '0 * * * * *';
     if (expression.length > MAX_EXPRESSION_LENGTH) {
       throw new Error(`Invalid cron expression, too long, expected at most ${MAX_EXPRESSION_LENGTH} characters`);
     }
-    const atoms = expression.trim().split(/\s+/);
+    const atoms = expression.split(/\s+/);
     if (strict && atoms.length < 6) {
       throw new Error('Invalid cron expression, expected 6 fields');
     }

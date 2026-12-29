@@ -401,6 +401,11 @@ describe('CronExpressionParser', () => {
       expect(() => CronExpressionParser.parse('', { strict: true })).toThrow();
     });
 
+    test('whitespace-only expression is treated as empty', () => {
+      expect(CronExpressionParser.parse('   ').stringify(true)).toBe('0 * * * * *');
+      expect(() => CronExpressionParser.parse('   ', { strict: true })).toThrow('Invalid cron expression');
+    });
+
     test('duplicated zero values are rejected', () => {
       expect(() => CronExpressionParser.parse('0,0 0 0 1 1 0')).toThrow(
         'CronSecond Validation error, duplicate values found: 0',
