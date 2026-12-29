@@ -54,6 +54,15 @@ export class CronStringifier {
     let max = field.max;
     let values = field.values;
     if (field instanceof CronDayOfWeek) {
+      if (field.nthDay > 0) {
+        const weekdays = new Set(values.map((value) => (value === 7 ? 0 : value)));
+        if (weekdays.size === 7 && [...weekdays].every((value) => typeof value === 'number')) {
+          return `*#${field.nthDay}`;
+        }
+        if (weekdays.size > 1) {
+          throw new Error('Cannot stringify multiple weekdays with nthDayOfWeek');
+        }
+      }
       max = 6;
       // 7 is Sunday like 0, and L items sort after the numbers, so 7 is not always last
       values = field.values.filter((value) => value !== 7);
