@@ -692,7 +692,13 @@ export class CronDate {
         this.#dstStart = (previousHour + 1) % 24;
         this.#dstStartLandingHour = currentHour;
       }
-    } else if (advance === 0 && this.getMinutes() === 0 && this.getSeconds() === 0) {
+    } else if (
+      op === DateMathOp.Add &&
+      this.getUTCOffset() < previousOffset &&
+      advance === 0 &&
+      this.getMinutes() === 0 &&
+      this.getSeconds() === 0
+    ) {
       if (hoursLength !== 24) {
         this.dstEnd = currentHour;
       }
