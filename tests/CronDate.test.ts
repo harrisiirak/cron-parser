@@ -218,6 +218,30 @@ describe('CronDate', () => {
     expect(atTransition.toISOString()).toBe('2026-09-26T13:59:59.000Z');
   });
 
+  test('stepBackToMinute never moves to a later time', () => {
+    // Australia/Lord_Howe jumps from 02:00 (+10:30) to 02:30 (+11:00) at 2026-10-03T15:30:00Z, so 02:25 does not exist.
+    const skippedStart = new CronDate(new Date('2026-10-03T15:35:00.000Z'), 'Australia/Lord_Howe');
+    skippedStart.stepBackToMinute(25, 0);
+    expect(skippedStart.toISOString()).toBe('2026-10-03T15:29:59.000Z');
+
+    // America/Caracas jumped from 02:30 (-04:30) to 03:00 (-04:00) at 2016-05-01T07:00:00Z, so 02:45 does not exist.
+    const skippedEnd = new CronDate(new Date('2016-05-01T07:10:00.000Z'), 'America/Caracas');
+    skippedEnd.stepBackToMinute(45, 0, true);
+    expect(skippedEnd.toISOString()).toBe('2016-05-01T06:59:59.000Z');
+  });
+
+  test('stepBackToMinute keeps the rest of the first pass of a repeated interval', () => {
+    // Australia/Lord_Howe goes back from 02:00 (+11:00) to 01:30 (+10:30) at 2025-04-05T15:00:00Z.
+    const date = new CronDate(new Date('2025-04-05T15:05:00.000Z'), 'Australia/Lord_Howe');
+    date.stepBackToMinute(10, 0);
+    expect(date.toISOString()).toBe('2025-04-05T14:59:59.000Z');
+
+    // From after the repeated interval, 01:10 (+11:00) is simply the previous time.
+    const later = new CronDate(new Date('2025-04-05T15:32:00.000Z'), 'Australia/Lord_Howe');
+    later.stepBackToMinute(10, 0, true);
+    expect(later.toISOString()).toBe('2025-04-05T14:10:00.000Z');
+  });
+
   test('subtractDay should succeed', () => {
     const date1 = new CronDate(new Date('2020-12-30T01:59:59.000-00:00'), 'UTC');
     date1.subtractDay();

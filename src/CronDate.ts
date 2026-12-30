@@ -423,6 +423,44 @@ export class CronDate {
   }
 
   /**
+   * Primarily for internal use.
+   * Steps back to the given minute and second of the current or previous hour, and never to a later time.
+   * When an offset change skips that time, stops at the last second before the change instead, so the
+   * result has to be matched again.
+   *
+   * @param {number} minute - Target minute
+   * @param {number} second - Target second
+   * @param {boolean} [previousHour=false] - Step to the previous hour first
+   */
+  stepBackToMinute(minute: number, second: number, previousHour = false): void {
+    const from = this.#date;
+    if (previousHour) {
+      this.subtractHour();
+    }
+
+    // The hour can end early at an offset change, which leaves the target after the current time.
+    const date = this.#date;
+    const elapsed = (date.minute - minute) * 60 + date.second - second;
+    if (elapsed > 0) {
+      const target = date.set({ minute, second });
+      if (target.toMillis() < date.toMillis()) {
+        this.#date = target;
+      } else {
+        this.#moveBeforeOffsetChange(elapsed * 1000);
+      }
+    }
+
+    // Leaving a repeated interval must not skip the rest of its first pass.
+    if (this.#date.offset > from.offset) {
+      const target = this.#date;
+      this.#date = from;
+      if (!this.skipRepeatedTime()) {
+        this.#date = target;
+      }
+    }
+  }
+
+  /**
    * Sets the time to the start of the day (00:00:00.000) in the current timezone.
    */
   setStartOfDay(): void {

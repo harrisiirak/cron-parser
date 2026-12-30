@@ -169,68 +169,25 @@ export class CronExpression {
    * @private
    */
   #moveToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
-    if (reverse && this.#checkDstTransition(currentDate)) {
-      const target = new CronDate(currentDate);
-      this.#stepToNextMinute(target, dateMathVerb, reverse);
-      if (target.getUTCOffset() > currentDate.getUTCOffset() && currentDate.skipRepeatedTime()) {
-        return;
-      }
-    }
-
-    this.#stepToNextMinute(currentDate, dateMathVerb, reverse);
-  }
-
-  /**
-   * Moves `currentDate` backwards to `minute` within its current hour without jumping forward
-   * across a partial-hour spring-forward DST gap.
-   *
-   * @param {CronDate} currentDate - Mutable date being iterated
-   * @param {number} minute - Target minute value
-   * @param {number[]} seconds - Allowed second values
-   * @private
-   */
-  #setMinuteReverse(currentDate: CronDate, minute: number, seconds: number[]): void {
-    if (minute > currentDate.getMinutes()) {
-      return;
-    }
-    if (this.#checkDstTransition(currentDate)) {
-      const probe = new CronDate(currentDate);
-      probe.setMinutes(minute);
-      if (probe.getHours() !== currentDate.getHours() || probe.getMinutes() !== minute) {
-        currentDate.applyDateOperation(DateMathOp.Subtract, TimeUnit.Hour, this.#fields.hour.values.length);
-        return;
-      }
-    }
-    currentDate.setMinutes(minute);
-    currentDate.setSeconds(this.#getMinOrMax(seconds, true));
-  }
-
-  #stepToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
     const minutes = this.#fields.minute.values as number[];
     const seconds = this.#fields.second.values as number[];
 
     const currentMinute = currentDate.getMinutes();
     const nextMinute = this.#fields.minute.findNearestValue(currentMinute, reverse);
+    const minute = nextMinute ?? this.#getMinOrMax(minutes, reverse);
+    const second = this.#getMinOrMax(seconds, reverse);
 
-    if (nextMinute !== null) {
-      if (reverse) {
-        this.#setMinuteReverse(currentDate, nextMinute, seconds);
-      } else {
-        currentDate.setMinutes(nextMinute);
-        currentDate.setSeconds(this.#getMinOrMax(seconds, false));
-      }
-      return;
-    }
-
-    // Roll over to the next/previous hour and start from the min/max allowed minute/second.
-    currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
-    const targetMinute = this.#getMinOrMax(minutes, reverse);
     if (reverse) {
-      this.#setMinuteReverse(currentDate, targetMinute, seconds);
+      currentDate.stepBackToMinute(minute, second, nextMinute === null);
       return;
     }
-    currentDate.setMinutes(targetMinute);
-    currentDate.setSeconds(this.#getMinOrMax(seconds, false));
+
+    if (nextMinute === null) {
+      // Roll over to the next hour and start from the min allowed minute/second.
+      currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
+    }
+    currentDate.setMinutes(minute);
+    currentDate.setSeconds(second);
   }
 
   /**
@@ -513,13 +470,14 @@ export class CronExpression {
       currentDate.applyDateOperation(dateMathVerb, TimeUnit.Day, hours.length);
       return false;
     }
+    const minute = this.#getMinOrMax(this.#fields.minute.values as number[], reverse);
+    const second = this.#getMinOrMax(this.#fields.second.values as number[], reverse);
+
     // Fast path: jump directly to the next/previous matching hour and reset lower units.
     //
     // On DST transition days, setting the hour directly can land on a non-existent/repeated local time,
     // which breaks the existing DST handling that relies on `applyDateOperation()` to set `dstStart/dstEnd`.
     // For those days, fall back to stepping hour-by-hour to preserve correctness.
-    const targetMinute = this.#getMinOrMax(this.#fields.minute.values as number[], reverse);
-    const seconds = this.#fields.second.values as number[];
     if (this.#checkDstTransition(currentDate)) {
       const steps = reverse ? currentHour - nextHour : nextHour - currentHour;
       for (let i = 0; i < steps; i++) {
@@ -529,14 +487,14 @@ export class CronExpression {
         if (reverse && currentDate.getHours() <= nextHour) break;
       }
       if (reverse) {
-        this.#setMinuteReverse(currentDate, targetMinute, seconds);
+        currentDate.stepBackToMinute(minute, second);
         return false;
       }
     } else {
       currentDate.setHours(nextHour);
     }
-    currentDate.setMinutes(targetMinute);
-    currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
+    currentDate.setMinutes(minute);
+    currentDate.setSeconds(second);
     return false;
   }
 

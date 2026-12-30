@@ -908,9 +908,19 @@ describe('CronExpression', () => {
     test.each([
       ['0 2 * * *', '2026-10-04T00:00:00Z', '2026-10-02T15:30:00.000Z'],
       ['0,45 1,2 * * *', '2026-10-03T15:35:00Z', '2026-10-03T15:15:00.000Z'],
+      ['25,59 1,2 * * *', '2026-10-03T15:35:00Z', '2026-10-03T15:29:00.000Z'],
     ])('Australia/Lord_Howe: %s steps back cleanly without looping', (expression, currentDate, expected) => {
       const interval = CronExpressionParser.parse(expression, { currentDate, tz: 'Australia/Lord_Howe' });
       expect(interval.prev().toISOString()).toBe(expected);
+    });
+
+    // Antarctica/Casey jumped from 00:01 (+08:00) to 03:01 (+11:00) on 2020-10-04.
+    test('Antarctica/Casey: prev() from the first minute after a three-hour gap finds the last run before it', () => {
+      const interval = CronExpressionParser.parse('9,27,44,59 * * * *', {
+        currentDate: '2020-10-03T16:01:00Z',
+        tz: 'Antarctica/Casey',
+      });
+      expect(interval.prev().toISOString()).toBe('2020-10-03T15:59:00.000Z');
     });
 
     // America/Caracas jumped from 02:30 (-04:30) to 03:00 (-04:00) on 2016-05-01.
