@@ -122,6 +122,18 @@ try {
 }
 ```
 
+### Inspecting the current occurrence
+
+`current()` returns the first occurrence at or after the iterator's position without moving it.
+After `next()` or `prev()`, it returns a copy of that occurrence. Like `next()`, it throws if there is no match in range.
+
+```typescript
+const interval = CronExpressionParser.parse('*/5 * * * *', { currentDate: '2023-01-01T12:01:00Z', tz: 'UTC' });
+interval.current().toISOString(); // 2023-01-01T12:05:00.000Z
+interval.next().toISOString(); // 2023-01-01T12:05:00.000Z
+interval.current().toISOString(); // 2023-01-01T12:05:00.000Z
+```
+
 ### With Options
 
 ```typescript
