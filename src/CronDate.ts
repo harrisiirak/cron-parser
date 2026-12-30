@@ -694,7 +694,6 @@ export class CronDate {
       }
     } else if (
       op === DateMathOp.Add &&
-      this.getUTCOffset() < previousOffset &&
       advance === 0 &&
       this.getMinutes() === 0 &&
       this.getSeconds() === 0

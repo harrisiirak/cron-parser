@@ -1002,3 +1002,11 @@ describe('CronExpression', () => {
     });
   });
 });
+
+describe('CronExpression half hour offset fall back', () => {
+  test('does not return a time before the current date', () => {
+    const interval = CronExpressionParser.parse('0 2 * * *', { currentDate: '2026-04-04T13:00:00Z', tz: 'Pacific/Chatham' });
+
+    expect(interval.next().toISOString()).toBe('2026-04-05T13:15:00.000Z');
+  });
+});
