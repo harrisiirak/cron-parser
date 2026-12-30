@@ -14,13 +14,14 @@
     "prepublishOnly": "npm run build",
     "prepare": "husky && npm run build",
     "precommit": "lint-staged",
-    "lint": "eslint .",
+    "lint": "eslint . && npm run lint:types",
+    "lint:types": "tsc -p tests/tsconfig.json",
     "lint:fix": "eslint --fix .",
     "lint:debug": "cross-env DEBUG=eslint:cli-engine eslint .",
     "format": "prettier --write \"**/*.{ts,mjs,js,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,mjs,js,json,md}\"",
-    "test:unit": "cross-env TZ=UTC jest",
-    "test:coverage": "cross-env TZ=UTC jest --coverage",
+    "test:unit": "cross-env TZ=UTC vitest run",
+    "test:coverage": "cross-env TZ=UTC vitest run --coverage",
     "generate-badges": "node scripts/generate-coverage-badges.mjs",
     "test:types": "npm run build && tsd",
     "test": "cross-env TZ=UTC npm run lint && npm run test:types && npm run test:coverage",
@@ -33,10 +34,10 @@
   ],
   "devDependencies": {
     "@tsd/typescript": "^6.0.3",
-    "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "badge-maker": "^6.0.0",
     "cli-table3": "^0.6.5",
     "cross-env": "^10.1.0",
@@ -44,14 +45,13 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "husky": "^9.1.7",
-    "jest": "^30.5.2",
     "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
-    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsd": "^0.33.0",
     "typedoc": "^0.28.20",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "husky": {
     "hooks": {
@@ -64,7 +64,7 @@
     ]
   },
   "engines": {
-    "node": ">=18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "browser": {
     "fs": false,

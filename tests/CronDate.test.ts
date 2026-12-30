@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CronDate, DateMathOp, TimeUnit } from '../src/CronDate';
 
 describe('CronDate', () => {
@@ -556,7 +557,7 @@ describe('CronDate', () => {
 
   describe('constructor', () => {
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     test('an unknown zone with a number is rejected', () => {
@@ -573,7 +574,7 @@ describe('CronDate', () => {
     });
 
     test('null and undefined as the date mean now', () => {
-      jest.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
+      vi.useFakeTimers().setSystemTime(Date.UTC(2024, 0, 1));
       expect(new CronDate(undefined, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
       expect(new CronDate(null as unknown as undefined, 'utc').toJSON()).toBe('2024-01-01T00:00:00.000Z');
     });
@@ -597,14 +598,14 @@ describe('CronDate', () => {
     });
 
     test('a parsed time in the window of an offset change keeps the offset the parse settled on', () => {
-      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      vi.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
       const d = new CronDate('1974-12-31T23:59:59.999', 'Africa/Bissau');
       expect(d.getTime()).toBe(157769999999);
       expect(d.toJSON()).toBe('1975-01-01T00:59:59.999+00:00');
     });
 
     test('subtracting a day from a parsed time in the window of an offset change reads the zone offset at the result', () => {
-      jest.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
+      vi.useFakeTimers().setSystemTime(new Date('1901-01-01T00:00:00Z'));
       const d = new CronDate('1974-12-31T23:59:59', 'Africa/Bissau');
       d.subtractDay();
       expect(d.toJSON()).toBe('1974-12-31T23:59:59.000-01:00');

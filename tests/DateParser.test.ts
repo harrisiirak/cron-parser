@@ -1,3 +1,4 @@
+import { afterEach, expect, test, vi } from 'vitest';
 import { DateParser } from '../src/DateParser';
 import { TimeZone } from '../src/TimeZone';
 
@@ -10,8 +11,8 @@ const tallinn = TimeZone.from('Europe/Tallinn')!;
 const newYork = TimeZone.from('America/New_York')!;
 
 afterEach(() => {
-  jest.useRealTimers();
-  jest.restoreAllMocks();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 test('a zone named in an ISO string wins over its offset', () => {
@@ -40,7 +41,7 @@ test('the fixed format ignores letter case', () => {
 
 test('the fixed format accepts localized weekday and month names for the host locale', () => {
   const original = Intl.DateTimeFormat.prototype.resolvedOptions;
-  jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
     return { ...original.call(this), locale: 'de-DE' };
   });
 
@@ -60,12 +61,12 @@ test('a two-digit year above 60 is in the 1900s', () => {
 });
 
 test('a repeated time parsed in summer takes the summer offset', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2024-07-01T00:00:00Z'));
+  vi.useFakeTimers().setSystemTime(new Date('2024-07-01T00:00:00Z'));
   expect(parseDate('2024-11-03T01:30', newYork)).toBe(Date.UTC(2024, 10, 3, 5, 30));
 });
 
 test('a repeated time parsed in winter takes the winter offset', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2024-01-01T00:00:00Z'));
+  vi.useFakeTimers().setSystemTime(new Date('2024-01-01T00:00:00Z'));
   expect(parseDate('2024-11-03T01:30', newYork)).toBe(Date.UTC(2024, 10, 3, 6, 30));
 });
 
@@ -146,17 +147,17 @@ test('an ISO week date without a weekday is its Monday', () => {
 });
 
 test('a week date with week 0 and no weekday reads as today at midnight', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T08:00:00Z'));
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-20T08:00:00Z'));
   expect(parseDate('0000-W00', utc)).toBe(Date.UTC(2026, 11, 20));
 });
 
 test('an SQL time with a zone name and no date is today in that zone', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
   expect(parseDate('12:00:00 Europe/Tallinn', utc)).toBe(Date.UTC(2026, 11, 21, 10));
 });
 
 test('a time with no date is today in the display zone', () => {
-  jest.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-20T23:30:00Z'));
   expect(parseDate('12:00:00', tallinn)).toBe(Date.UTC(2026, 11, 21, 10));
 });
 

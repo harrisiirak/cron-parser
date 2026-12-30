@@ -31,7 +31,7 @@ const benchmark = JSON.parse(readArtifact('benchmark-results.json'));
 const headSha = readArtifact('head-sha.txt').trim();
 
 // Both JSON files are produced by code running from the pull request -- benchmark-inputs.ts,
-// benchmarks/index.ts and jest.config.js are all fork-modifiable -- so every value read out of
+// benchmarks/index.ts and vitest.config.mts are all fork-modifiable -- so every value read out of
 // them is untrusted. Nothing here is executed, but interpolating a raw string into the comment
 // would let a fork break out of a code span or table cell and post arbitrary markdown under the
 // github-actions[bot] identity. Sanitize on the way in and bound the output size.

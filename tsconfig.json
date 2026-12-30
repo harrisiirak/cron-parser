@@ -11,7 +11,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "moduleResolution": "nodenext",
-    "types": ["node", "jest"],
+    "types": ["node"],
     "rootDir": "./src",
     "outDir": "./dist",
     "declarationDir": "./dist/types"
