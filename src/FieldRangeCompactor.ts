@@ -48,7 +48,7 @@ export class FieldRangeCompactor {
         if (current.count === 2 && item !== 'L' && item !== 'W' && item !== 'LW') {
           output.push({ start: current.start, count: 1 });
           output.push({
-            start: current.end ?? /* istanbul ignore next - a count of 2 always sets end */ prevItem,
+            start: current.end!,
             count: 1,
           });
         } else {
@@ -87,10 +87,8 @@ export class FieldRangeCompactor {
           output.push({ start: current.start, count: 1 });
         } else if (current.count === 2) {
           output.push({ start: current.start, count: 1 });
-          // current.end can never be undefined here but typescript doesn't know that
-          // this is why we ?? it and then ignore the prevItem in the coverage
           output.push({
-            start: current.end ?? /* istanbul ignore next - see above */ prevItem,
+            start: current.end!,
             count: 1,
           });
         } else {
