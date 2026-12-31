@@ -16,7 +16,7 @@ import {
 } from '../src/fields';
 
 describe('CronFieldCollection', () => {
-  describe('stringify with nth weekdays', () => {
+  describe('nth weekdays', () => {
     const options = { currentDate: '2026-01-01T00:00:00Z', tz: 'UTC' };
 
     test.each<DayOfWeekRange[]>([
@@ -62,6 +62,33 @@ describe('CronFieldCollection', () => {
       for (let index = 0; index < 14; index++) {
         expect(reparsed.next().toISOString()).toBe(expression.next().toISOString());
       }
+    });
+
+    test('should apply the nth occurrence when reusing all weekday values', () => {
+      const base = CronExpressionParser.parse('0 0 * * *').fields;
+      const fields = CronFieldCollection.from(base, {
+        dayOfWeek: new CronDayOfWeek(base.dayOfWeek.values, { nthDayOfWeek: 2 }),
+      });
+      const expression = CronExpression.fieldsToExpression(fields, options);
+
+      expect(fields.stringify()).toBe('0 0 * * *#2');
+      expect(expression.next().toISOString()).toBe('2026-01-08T00:00:00.000Z');
+      expect(expression.includesDate(new Date('2026-01-07T00:00:00Z'))).toBe(false);
+      expect(expression.includesDate(new Date('2026-01-14T00:00:00Z'))).toBe(true);
+      expect(expression.includesDate(new Date('2026-01-15T00:00:00Z'))).toBe(false);
+      expect(expression.prev().toISOString()).toBe('2025-12-14T00:00:00.000Z');
+    });
+
+    test('should match either an explicit day of month or the nth occurrence of any weekday', () => {
+      const base = CronExpressionParser.parse('0 0 20 * *').fields;
+      const fields = CronFieldCollection.from(base, {
+        dayOfWeek: new CronDayOfWeek(base.dayOfWeek.values, { nthDayOfWeek: 2 }),
+      });
+      const expression = CronExpression.fieldsToExpression(fields, options);
+
+      expect(expression.includesDate(new Date('2026-01-08T00:00:00Z'))).toBe(true);
+      expect(expression.includesDate(new Date('2026-01-20T00:00:00Z'))).toBe(true);
+      expect(expression.includesDate(new Date('2026-01-21T00:00:00Z'))).toBe(false);
     });
 
     test('should treat 0 and 7 as the same Sunday with an nth occurrence', () => {

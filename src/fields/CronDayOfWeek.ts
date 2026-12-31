@@ -37,7 +37,8 @@ export class CronDayOfWeek extends CronField {
    * @param {CronFieldOptions} [options] - Options provided by the parser
    */
   constructor(values: DayOfWeekRange[], options?: CronFieldOptions) {
-    super(values, options);
+    // Even a full set of weekdays is restricted when only their nth occurrences match.
+    super(values, options?.nthDayOfWeek && options.wildcard === undefined ? { ...options, wildcard: false } : options);
     this.validate();
     if (this.values.some((value) => value === 'L')) {
       throw new Error(`${this.constructor.name} Validation error, unexpected standalone L`);
