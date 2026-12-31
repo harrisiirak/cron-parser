@@ -82,15 +82,15 @@ In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SU
 
 ## Options
 
-| Option      | Type                       | Description                                                                                                                 |
-| ----------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| currentDate | Date \| string \| number   | Current date. Defaults to current local time in UTC. If not provided but startDate is set, startDate is used as currentDate |
-| endDate     | Date \| string \| number   | End date of iteration range. Sets iteration range end point                                                                 |
-| startDate   | Date \| string \| number   | Start date of iteration range. Set iteration range start point                                                              |
-| tz          | string                     | Timezone (e.g., 'Europe/London')                                                                                            |
-| hashSeed    | string                     | A seed to be used in conjunction with the `H` special character                                                             |
-| strict      | boolean                    | Enable strict mode validation                                                                                               |
-| syntax      | string \| symbol \| object | Restricts the accepted cron syntax, see [Restricting Syntax](#restricting-syntax)                                           |
+| Option      | Type                     | Description                                                                                                                 |
+| ----------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| currentDate | Date \| string \| number | Current date. Defaults to current local time in UTC. If not provided but startDate is set, startDate is used as currentDate |
+| endDate     | Date \| string \| number | End date of iteration range. Sets iteration range end point                                                                 |
+| startDate   | Date \| string \| number | Start date of iteration range. Set iteration range start point                                                              |
+| tz          | string                   | Timezone (e.g., 'Europe/London')                                                                                            |
+| hashSeed    | string                   | A seed to be used in conjunction with the `H` special character                                                             |
+| strict      | boolean                  | Enable strict mode validation                                                                                               |
+| syntax      | string \| object         | Restricts the accepted cron syntax, see [Restricting Syntax](#restricting-syntax)                                           |
 
 When using string dates, the following formats are supported:
 
@@ -304,7 +304,7 @@ A feature can be given as the `CronSyntaxFeature` member or as its string. Both 
 
 An expression is accepted when every feature it uses is allowed. A token that uses two features needs both, so `MON-FRI/2` needs `monthAndWeekdayNames` and `stepValues`. `LW` is a feature of its own, so denying `lastDay` does not reject it. A predefined expression is checked by its name, so `@secondly` also needs `secondsField`.
 
-A definition object builds a syntax inline. `extends` names the syntax to start from, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
+A definition object builds a syntax inline. `extends` is the syntax to start from, a preset or another definition, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
 
 ```typescript
 import { CronExpressionParser } from 'cron-parser';
@@ -337,43 +337,20 @@ const syntax: CronSyntaxOption = {
 CronExpressionParser.parse('0 0 12 L * *', { syntax });
 ```
 
-`deny` needs `extends`, so `{ deny: ['stepValues'] }` throws. A feature in both `allow` and `deny` throws too, and so does a key other than `extends`, `allow` and `deny`. In TypeScript a misspelt feature does not compile, but a misspelt syntax name does, and it throws when `parse()` runs.
+`deny` needs `extends`, so `{ deny: ['stepValues'] }` throws. A feature in both `allow` and `deny` throws too, and so does a key other than `extends`, `allow` and `deny`. In TypeScript a misspelt feature or preset does not compile.
 
-`CronExpressionParser.registerSyntax()` stores a syntax under a name for the rest of the process. The name is a string or a symbol, and from then on the name works as the option or under `extends`:
+To use a syntax in more than one place, keep the definition in a constant. `satisfies` makes TypeScript check it, and another definition can extend it:
 
 ```typescript
-import { CronExpressionParser } from 'cron-parser';
+import { CronExpressionParser, type CronSyntaxDefinition } from 'cron-parser';
 
-CronExpressionParser.registerSyntax('backend', { extends: 'crontab', allow: ['secondsField'] });
-CronExpressionParser.parse('0 0 12 * * *', { syntax: 'backend' });
+const BACKEND = { extends: 'crontab', allow: ['secondsField'] } satisfies CronSyntaxDefinition;
 
-// Throws: Sunday as 7 is denied
-try {
-  CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: 'backend', deny: ['sundayAsSeven'] } });
-} catch (err) {
-  if (err instanceof Error) {
-    console.log(err.message); // Syntax error, Sunday as 7 is not allowed in the dayOfWeek field, got value: 7
-  }
-}
+CronExpressionParser.parse('0 0 12 * * *', { syntax: BACKEND });
 
-// A list allows what each of the named syntaxes allows, so this is accepted
-CronExpressionParser.parse('0 0 12 * * 7', { syntax: { extends: ['crontab', 'backend'] } });
-
-// A symbol works the same way
-const PREVIEW = Symbol('preview');
-CronExpressionParser.registerSyntax(PREVIEW, 'crontab');
-CronExpressionParser.parse('0 0 * * 7', { syntax: PREVIEW });
+// The same without Sunday as 7: 0 0 12 * * 7 would throw
+CronExpressionParser.parse('0 0 12 * * 1', { syntax: { extends: BACKEND, deny: ['sundayAsSeven'] } });
 ```
-
-A symbol never equals a string or another symbol, even one with the same description, so a package can register a symbol without clashing with a name another package uses.
-
-- Registering the same definition under a name again does nothing, so code that runs twice, such as under hot reload, keeps working.
-- Registering a definition with different features under a name that is taken throws.
-- The presets `posix`, `crontab` and `default` cannot be registered.
-- The definition is required, and `undefined` throws.
-- The features of a definition are fixed when it is registered, so each name it extends must already exist.
-- The second argument can also be a name, which makes an alias, as in `registerSyntax('everything', 'default')`.
-- The registry belongs to the loaded copy of the library, so two installed copies of cron-parser in one process each keep their own names.
 
 An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
 
@@ -392,7 +369,7 @@ try {
 }
 ```
 
-A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set. The one exception is the field count in [strict mode](#strict-mode), which is five instead of six when the syntax does not allow a seconds field.
+A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set. The one exception is the field count in [strict mode](#strict-mode), which is five instead of six when the syntax does not allow a seconds field.
 
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 

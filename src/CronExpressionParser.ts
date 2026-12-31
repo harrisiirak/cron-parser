@@ -1,6 +1,6 @@
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronExpression, CronExpressionOptions } from './CronExpression.js';
-import { CronSyntax, CronSyntaxFeature, type CronSyntaxOption, type CronWrittenExpression } from './CronSyntax.js';
+import { CronSyntax, CronSyntaxFeature, type CronWrittenExpression } from './CronSyntax.js';
 import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
@@ -103,11 +103,11 @@ export class CronExpressionParser {
    * @param {CronExpressionOptions} [options={}] - The options to use when parsing the expression.
    * @param {boolean} [options.strict=false] - If true, will throw an error if the expression has fewer fields than required (six, or five when the syntax has no seconds field), contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy.
    * @param {CronDate} [options.currentDate=new CronDate(undefined, 'UTC')] - The date to use when calculating the next/previous occurrence.
-   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset or registered name, or a definition. Omitted accepts any syntax.
+   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset name or a definition. Omitted accepts any syntax.
    *
    * @returns {CronExpression} A CronExpression object.
    * @throws {CronSyntaxError} When the expression uses a feature the `syntax` option does not allow.
-   * @throws {Error} When the expression is invalid, or the `syntax` option is not a name or a valid definition.
+   * @throws {Error} When the expression is invalid, or the `syntax` option is not a preset name or a valid definition.
    */
   static parse(expression: string, options: CronExpressionOptions = {}): CronExpression {
     const { strict = false, hashSeed, syntax: syntaxOption } = options;
@@ -181,19 +181,6 @@ export class CronExpressionParser {
       syntax.check(rawFields);
     }
     return cronExpression;
-  }
-
-  /**
-   * Stores a syntax under a name, so that `parse()` accepts the name as its `syntax` option. Registering the same
-   * features under the same name again does nothing.
-   *
-   * @param {string | symbol} name - Non-empty string or symbol that is not a preset name.
-   * @param {CronSyntaxOption} syntax - Definition object or name the syntax is built from. It is resolved right away.
-   * @returns {void}
-   * @throws {Error} When the name is invalid or a preset, the option is invalid, or the name is taken by other features.
-   */
-  static registerSyntax(name: string | symbol, syntax: CronSyntaxOption): void {
-    CronSyntax.register(name, syntax);
   }
 
   /**

@@ -102,16 +102,20 @@ describe('resolving a syntax', () => {
     );
   });
 
-  test('a list of names is their union', () => {
-    expect(allowed({ extends: ['posix', 'crontab'] })).toEqual(CRONTAB);
+  test('a definition can extend another definition', () => {
+    const backend: CronSyntaxOption = { extends: 'crontab', allow: ['secondsField'] };
+    expect(allowed({ extends: backend, allow: ['lastDay'], deny: ['stepValues'] })).toEqual([
+      CronSyntaxFeature.SecondsField,
+      CronSyntaxFeature.PredefinedExpressions,
+      CronSyntaxFeature.MonthAndWeekdayNames,
+      CronSyntaxFeature.SundayAsSeven,
+      CronSyntaxFeature.LastDay,
+    ]);
   });
 
-  test('a repeated name counts once', () => {
-    expect(allowed({ extends: ['crontab', 'crontab'] })).toEqual(CRONTAB);
-  });
-
-  test('an empty extends list is from scratch', () => {
-    expect(allowed({ extends: [], allow: ['stepValues'] })).toEqual([CronSyntaxFeature.StepValues]);
+  test('extending a preset leaves the preset as it was', () => {
+    allowed({ extends: 'crontab', allow: ['lastDay'], deny: ['stepValues'] });
+    expect(allowed('crontab')).toEqual(CRONTAB);
   });
 
   test('denying a feature the base lacks changes nothing', () => {
@@ -155,7 +159,7 @@ describe('resolving a syntax', () => {
 });
 
 describe('a wrong syntax option', () => {
-  const WRONG_OPTION = 'Invalid syntax option, expected a syntax name or a definition object';
+  const WRONG_OPTION = 'Invalid syntax option, expected a preset name or a definition object';
 
   test('null is a wrong option', () => {
     expect(() => CronSyntax.from(null as never)).toThrow(WRONG_OPTION);
@@ -205,57 +209,36 @@ describe('a wrong syntax option', () => {
   });
 
   test('an unknown name is a wrong option', () => {
-    expect(() => CronSyntax.from('nope')).toThrow('Invalid syntax option, unknown syntax: nope');
+    expect(() => CronSyntax.from('nope' as never)).toThrow('Invalid syntax option, unknown syntax: nope');
   });
 
-  test('an unknown symbol is a wrong option', () => {
-    expect(() => CronSyntax.from(Symbol('backend'))).toThrow('Invalid syntax option, unknown syntax: Symbol(backend)');
+  test('a symbol is a wrong option', () => {
+    expect(() => CronSyntax.from(Symbol('backend') as never)).toThrow(WRONG_OPTION);
   });
 
   test('a name every object has is an unknown syntax', () => {
-    expect(() => CronSyntax.from('constructor')).toThrow('Invalid syntax option, unknown syntax: constructor');
+    expect(() => CronSyntax.from('constructor' as never)).toThrow('Invalid syntax option, unknown syntax: constructor');
   });
 
   test('the prototype key is an unknown syntax', () => {
-    expect(() => CronSyntax.from('__proto__')).toThrow('Invalid syntax option, unknown syntax: __proto__');
+    expect(() => CronSyntax.from('__proto__' as never)).toThrow('Invalid syntax option, unknown syntax: __proto__');
   });
 
   test('an unknown name under extends is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: 'nope' })).toThrow('Invalid syntax option, unknown syntax: nope');
-  });
-
-  test('an unknown name in an extends list is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: ['crontab', 'nope'] })).toThrow(
-      'Invalid syntax option, unknown syntax: nope',
-    );
+    expect(() => CronSyntax.from({ extends: 'nope' } as never)).toThrow('Invalid syntax option, unknown syntax: nope');
   });
 
   test('extends of a wrong type is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: 42 } as never)).toThrow(
-      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
-    );
+    expect(() => CronSyntax.from({ extends: 42 } as never)).toThrow(WRONG_OPTION);
   });
 
-  test('a wrong type in an extends list is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: ['crontab', 42] } as never)).toThrow(
-      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
-    );
+  test('a list of names under extends is a wrong option', () => {
+    expect(() => CronSyntax.from({ extends: ['posix', 'crontab'] } as never)).toThrow(WRONG_OPTION);
   });
 
-  test('a hole in an extends list is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: new Array(1) } as never)).toThrow(
-      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
-    );
-  });
-
-  test('an extends list with a replaced iterator is checked by index', () => {
-    const bases = Object.assign([42], {
-      *[Symbol.iterator]() {
-        yield 'default';
-      },
-    });
-    expect(() => CronSyntax.from({ extends: bases } as never)).toThrow(
-      'Invalid syntax option, "extends" must be a syntax name or a list of syntax names',
+  test('a wrong definition under extends is a wrong option', () => {
+    expect(() => CronSyntax.from({ extends: { allow: ['stepValue'] } } as never)).toThrow(
+      'Invalid syntax option, unknown feature: stepValue',
     );
   });
 
@@ -355,12 +338,6 @@ describe('a wrong syntax option', () => {
     );
   });
 
-  test('deny with an empty extends list is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: [], deny: ['secondsField'] } as never)).toThrow(
-      'Invalid syntax option, "deny" needs "extends"',
-    );
-  });
-
   test('a feature in both allow and deny is a wrong option', () => {
     expect(() => CronSyntax.from({ extends: 'crontab', allow: ['lastDay'], deny: ['lastDay'] })).toThrow(
       'Invalid syntax option, feature in both "allow" and "deny": lastDay',
@@ -370,152 +347,11 @@ describe('a wrong syntax option', () => {
   test('a wrong option is a plain Error', () => {
     let error: unknown;
     try {
-      CronSyntax.from('nope');
+      CronSyntax.from('nope' as never);
     } catch (thrown) {
       error = thrown;
     }
     expect((error as Error).constructor).toBe(Error);
-  });
-});
-
-describe('registering a syntax', () => {
-  test('a syntax registered by string is allowed under that string', () => {
-    const name = 'registered-by-string';
-    CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] });
-    expect(allowed(name)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB]);
-  });
-
-  test('a syntax registered by symbol is allowed under that symbol', () => {
-    const name = Symbol('backend');
-    CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] });
-    expect(allowed(name)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB]);
-  });
-
-  test('a registered syntax can be extended with deny', () => {
-    const name = 'registered-used-under-extends';
-    CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] });
-    expect(allowed({ extends: name, deny: ['stepValues'] })).toEqual([
-      CronSyntaxFeature.SecondsField,
-      CronSyntaxFeature.PredefinedExpressions,
-      CronSyntaxFeature.MonthAndWeekdayNames,
-      CronSyntaxFeature.SundayAsSeven,
-    ]);
-  });
-
-  test('a registered syntax can be listed with a preset under extends', () => {
-    const name = 'registered-in-extends-list';
-    CronSyntax.register(name, { allow: ['lastDay'] });
-    expect(allowed({ extends: ['crontab', name] })).toEqual([...CRONTAB, CronSyntaxFeature.LastDay]);
-  });
-
-  test('an alias registers the features of the name it points to', () => {
-    const name = 'registered-alias';
-    CronSyntax.register(name, 'crontab');
-    expect(allowed(name)).toEqual(CRONTAB);
-  });
-
-  test('a syntax can extend a registered syntax', () => {
-    const base = 'registered-base';
-    const name = 'registered-extending-registered';
-    CronSyntax.register(base, { extends: 'crontab', allow: ['secondsField'] });
-    CronSyntax.register(name, { extends: base, allow: ['lastDay'] });
-    expect(allowed(name)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB, CronSyntaxFeature.LastDay]);
-  });
-
-  test('registering the same definition twice does not throw', () => {
-    const name = 'registered-same-definition-twice';
-    CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] });
-    expect(() => CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] })).not.toThrow();
-  });
-
-  test('registering another definition with the same features does not throw', () => {
-    const name = 'registered-same-features';
-    CronSyntax.register(name, { extends: 'crontab' });
-    expect(() => CronSyntax.register(name, 'crontab')).not.toThrow();
-  });
-
-  test('a different definition under a taken name throws and keeps the first one', () => {
-    const name = 'registered-taken';
-    CronSyntax.register(name, { extends: 'crontab', allow: ['secondsField'] });
-    expect(() => CronSyntax.register(name, 'posix')).toThrow(
-      'Syntax "registered-taken" is already registered with different features',
-    );
-    expect(allowed(name)).toEqual([CronSyntaxFeature.SecondsField, ...CRONTAB]);
-  });
-
-  test('a taken symbol is named in the message', () => {
-    const name = Symbol('taken');
-    CronSyntax.register(name, { allow: ['stepValues'] });
-    expect(() => CronSyntax.register(name, { allow: ['lastDay'] })).toThrow(
-      'Syntax "Symbol(taken)" is already registered with different features',
-    );
-  });
-
-  test('the name posix cannot be registered', () => {
-    expect(() => CronSyntax.register('posix', {})).toThrow('Invalid syntax name, "posix" is a preset');
-  });
-
-  test('the name crontab cannot be registered', () => {
-    expect(() => CronSyntax.register('crontab', {})).toThrow('Invalid syntax name, "crontab" is a preset');
-  });
-
-  test('the name default cannot be registered', () => {
-    expect(() => CronSyntax.register('default', {})).toThrow('Invalid syntax name, "default" is a preset');
-  });
-
-  test('an empty name cannot be registered', () => {
-    expect(() => CronSyntax.register('', {})).toThrow('Invalid syntax name, expected a non-empty string or a symbol');
-  });
-
-  test('a name that is not a string or symbol cannot be registered', () => {
-    expect(() => CronSyntax.register(42 as never, {})).toThrow(
-      'Invalid syntax name, expected a non-empty string or a symbol',
-    );
-  });
-
-  test('a wrong registration is a plain Error', () => {
-    let error: unknown;
-    try {
-      CronSyntax.register('', {});
-    } catch (thrown) {
-      error = thrown;
-    }
-    expect((error as Error).constructor).toBe(Error);
-  });
-
-  test('registering no definition throws', () => {
-    expect(() => CronSyntax.register('registered-no-definition', undefined as never)).toThrow(
-      'Invalid syntax option, expected a syntax name or a definition object',
-    );
-  });
-
-  test('a wrong definition registers nothing', () => {
-    const name = 'registered-wrong-definition';
-    expect(() => CronSyntax.register(name, { allow: ['stepValue'] } as never)).toThrow(
-      'Invalid syntax option, unknown feature: stepValue',
-    );
-    expect(() => CronSyntax.from(name)).toThrow('Invalid syntax option, unknown syntax');
-  });
-
-  test('an object with a broken toString in a registered definition is an unknown feature', () => {
-    expect(() => CronSyntax.register('registered-broken-feature', { allow: [{ toString: null }] } as never)).toThrow(
-      'Invalid syntax option, unknown feature: object',
-    );
-  });
-
-  test('a name is unknown until it is registered', () => {
-    const name = 'registered-later';
-    expect(() => CronSyntax.from(name)).toThrow('Invalid syntax option, unknown syntax');
-    CronSyntax.register(name, { allow: ['stepValues'] });
-    expect(allowed(name)).toEqual([CronSyntaxFeature.StepValues]);
-  });
-
-  test('a registered syntax ignores later changes to its definition', () => {
-    const name = 'registered-list-changed-later';
-    const allow: CronSyntaxFeature[] = ['stepValues'];
-    CronSyntax.register(name, { allow });
-    allow.push('lastDay');
-    expect(allowed(name)).toEqual([CronSyntaxFeature.StepValues]);
   });
 });
 
@@ -680,7 +516,7 @@ describe('the syntax error', () => {
 
 describe('the order of errors', () => {
   test('a wrong syntax option is reported before the expression', () => {
-    expect(() => CronExpressionParser.parse('not a cron', { syntax: 'nope' })).toThrow(
+    expect(() => CronExpressionParser.parse('not a cron', { syntax: 'nope' as never })).toThrow(
       'Invalid syntax option, unknown syntax: nope',
     );
   });
@@ -707,14 +543,6 @@ describe('the order of errors', () => {
     expect(() => CronExpressionParser.parse('0 0 12 * * *', { tz: 'Invalid/Zone', syntax: 'crontab' })).toThrow(
       'CronDate: invalid timezone: Invalid/Zone',
     );
-  });
-});
-
-describe('registering through the parser', () => {
-  test('a registered name works as a syntax option', () => {
-    CronExpressionParser.registerSyntax('parser-backend', { extends: 'crontab', allow: ['secondsField'] });
-    expect(() => parse('0 0 12 * * *', 'parser-backend')).not.toThrow();
-    expect(rejection('@weekdays', 'parser-backend').feature).toBe(CronSyntaxFeature.ExtraPredefinedExpressions);
   });
 });
 
