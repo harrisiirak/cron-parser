@@ -847,11 +847,7 @@ describe('CronExpression', () => {
         date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
         results.push(date.toISOString());
       }
-      expect(results).toEqual([
-        '2024-03-30T14:00:00.000Z',
-        '2024-03-31T13:00:00.000Z',
-        '2024-04-01T13:00:00.000Z',
-      ]);
+      expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);
     });
   });
 
@@ -994,5 +990,17 @@ describe('CronExpression', () => {
       const utcNext = utc.next().toDate();
       expect(romeNext.toISOString()).not.toBe(utcNext.toISOString());
     });
+  });
+
+  test('changing a returned date does not move the iterator', () => {
+    const interval = CronExpressionParser.parse('0 12 * * *', { currentDate: '2023-01-01T00:00:00Z', tz: 'UTC' });
+
+    const first = interval.next();
+    first.subtractDay();
+    const second = interval.next();
+    expect(second.toISOString()).toBe('2023-01-02T12:00:00.000Z');
+
+    second.addDay();
+    expect(interval.prev().toISOString()).toBe('2023-01-01T12:00:00.000Z');
   });
 });

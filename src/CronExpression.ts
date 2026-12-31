@@ -579,7 +579,8 @@ export class CronExpression {
       throw new Error(LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE);
     }
 
-    this.#currentDate = currentDate;
+    // Keep a copy, so that changing the returned date does not move the iterator
+    this.#currentDate = new CronDate(currentDate);
     return currentDate;
   }
 
