@@ -11,7 +11,7 @@ export type CronExpressionOptions = {
   expression?: string;
   hashSeed?: string;
   strict?: boolean;
-  syntax?: CronSyntaxOption | undefined;
+  syntax?: CronSyntaxOption;
 };
 
 /**

@@ -36,9 +36,9 @@ export type CronSyntaxFeature = (typeof CronSyntaxFeature)[keyof typeof CronSynt
 
 /** The named sets of allowed features. */
 export const CronSyntaxPreset = {
-  /** none */
+  /** plain POSIX cron: five fields with numbers, `*`, lists and ranges, and none of the features above */
   Posix: 'posix',
-  /** `PredefinedExpressions`, `MonthAndWeekdayNames`, `StepValues`, `SundayAsSeven` */
+  /** Linux cron: POSIX plus `PredefinedExpressions`, `MonthAndWeekdayNames`, `StepValues` and `SundayAsSeven` */
   Crontab: 'crontab',
   /** what the parser accepts without a syntax option: every feature */
   Default: 'default',
@@ -50,13 +50,13 @@ export type CronSyntaxPreset = (typeof CronSyntaxPreset)[keyof typeof CronSyntax
 /** A syntax built from another one, or from nothing when `extends` is left out. */
 export type CronSyntaxDefinition =
   | {
-      extends?: CronSyntaxOption | undefined;
-      allow?: readonly CronSyntaxFeature[] | undefined;
+      extends?: CronSyntaxOption;
+      allow?: readonly CronSyntaxFeature[];
       deny?: undefined;
     }
   | {
       extends: CronSyntaxOption;
-      allow?: readonly CronSyntaxFeature[] | undefined;
+      allow?: readonly CronSyntaxFeature[];
       deny: readonly CronSyntaxFeature[];
     };
 
