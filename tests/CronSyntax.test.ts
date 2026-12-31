@@ -469,7 +469,7 @@ describe('features of the whole expression', () => {
     expect(() => parse('0 0 12 * * *', { extends: 'crontab', allow: ['secondsField'] })).not.toThrow();
   });
 
-  test('default accepts what no other option accepts', () => {
+  test('default accepts every second', () => {
     expect(() => parse('@secondly', 'default')).not.toThrow();
   });
 
