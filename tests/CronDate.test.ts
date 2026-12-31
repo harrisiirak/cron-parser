@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { CronDate, TimeUnit } from '../src/CronDate';
 import { DateTime } from 'luxon';
 
@@ -18,6 +19,21 @@ describe('CronDate', () => {
 
   test('treats the number 0 as the Unix epoch', () => {
     expect(new CronDate(0, 'UTC').toISOString()).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  test('accepts a Date from another realm and applies the requested timezone', () => {
+    const OtherDate: DateConstructor = runInNewContext('Date');
+    const timestamp = new OtherDate('2026-01-01T00:00:00.123Z');
+    const date = new CronDate(timestamp, 'America/New_York');
+
+    expect(date.getTime()).toBe(timestamp.getTime());
+    expect(date.getDate()).toBe(31);
+    expect(date.getHours()).toBe(19);
+  });
+
+  test('reports an invalid Date from another realm like a local invalid Date', () => {
+    const OtherDate: DateConstructor = runInNewContext('Date');
+    expect(() => new CronDate(new OtherDate(NaN))).toThrow('CronDate: unhandled timestamp: Invalid Date');
   });
 
   test('rejects an invalid timezone with or without a timestamp', () => {
