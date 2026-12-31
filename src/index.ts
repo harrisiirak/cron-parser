@@ -1,11 +1,11 @@
 /* istanbul ignore file */
-import { CronExpressionParser } from './CronExpressionParser';
+import { CronExpressionParser } from './CronExpressionParser.js';
 
-export { CronDate } from './CronDate';
-export { CronFieldCollection } from './CronFieldCollection';
-export { CronExpression, type CronExpressionOptions } from './CronExpression';
-export { CronExpressionParser } from './CronExpressionParser';
-export { CronFileParser, type CronFileParserResult } from './CronFileParser';
+export { CronDate } from './CronDate.js';
+export { CronFieldCollection } from './CronFieldCollection.js';
+export { CronExpression, type CronExpressionOptions } from './CronExpression.js';
+export { CronExpressionParser } from './CronExpressionParser.js';
+export { CronFileParser, type CronFileParserResult } from './CronFileParser.js';
 
-export * from './fields';
+export * from './fields/index.js';
 export default CronExpressionParser;

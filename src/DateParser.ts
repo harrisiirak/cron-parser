@@ -1,5 +1,5 @@
-import { TimeZone } from './TimeZone';
-import { getDaysInMonth, isLeapYear, MAX_TIMESTAMP_MS, MS_PER_DAY, toLocalTimestamp } from './utils/date';
+import { TimeZone } from './TimeZone.js';
+import { getDaysInMonth, isLeapYear, MAX_TIMESTAMP_MS, MS_PER_DAY, toLocalTimestamp } from './utils/date.js';
 
 const SHORT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const SHORT_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

@@ -1,4 +1,4 @@
-import type { CronChars, DayOfWeekLast } from './fields/types';
+import type { CronChars, DayOfWeekLast } from './fields/types.js';
 
 export type FieldRangeValue = number | CronChars | DayOfWeekLast;
 

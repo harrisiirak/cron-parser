@@ -1,4 +1,4 @@
-import { MAX_TIMESTAMP_MS, MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from './utils/date';
+import { MAX_TIMESTAMP_MS, MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from './utils/date.js';
 
 export type ZoneKind = 'system' | 'fixed' | 'iana';
 

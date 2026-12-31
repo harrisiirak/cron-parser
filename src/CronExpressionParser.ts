@@ -1,6 +1,6 @@
-import { CronFieldCollection } from './CronFieldCollection';
-import { CronExpression, CronExpressionOptions } from './CronExpression';
-import { type PRNG, seededRandom } from './utils/random';
+import { CronFieldCollection } from './CronFieldCollection.js';
+import { CronExpression, CronExpressionOptions } from './CronExpression.js';
+import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
   CronMinute,
@@ -15,7 +15,7 @@ import {
   MonthRange,
   ParseRangeResponse,
   SixtyRange,
-} from './fields';
+} from './fields/index.js';
 
 export enum PredefinedExpressions {
   '@yearly' = '0 0 0 1 1 *',

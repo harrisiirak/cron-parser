@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { CronDate, DateMathOp, TimeUnit } from '../src/CronDate';
+import { CronDate, DateMathOp, TimeUnit } from '../src/CronDate.js';
 
 describe('CronDate', () => {
   test('is the last weekday of the month', () => {

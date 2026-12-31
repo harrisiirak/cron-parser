@@ -1,6 +1,6 @@
-import type { CronFields } from './CronFieldCollection';
-import { CronDayOfMonth, CronDayOfWeek, CronField, CronMonth } from './fields';
-import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor';
+import type { CronFields } from './CronFieldCollection.js';
+import { CronDayOfMonth, CronDayOfWeek, CronField, CronMonth } from './fields/index.js';
+import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor.js';
 
 /**
  * Turns the fields of a cron expression back into text.

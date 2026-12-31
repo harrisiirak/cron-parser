@@ -1,5 +1,5 @@
-import { benchmarkResults, initializeBenchmark, parseAndBenchMarkExpression, printSummary } from './runner';
-import { benchmarkInputs } from './benchmark-inputs';
+import { benchmarkResults, initializeBenchmark, parseAndBenchMarkExpression, printSummary } from './runner.js';
+import { benchmarkInputs } from './benchmark-inputs.js';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -11,7 +11,7 @@ async function runBenchmarks() {
   const baselineVersion = await initializeBenchmark(version);
 
   // Create results directory
-  const resultsDir = path.join(__dirname, 'results');
+  const resultsDir = path.join(import.meta.dirname, 'results');
   if (!fs.existsSync(resultsDir)) {
     fs.mkdirSync(resultsDir);
   }

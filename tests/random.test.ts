@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { seededRandom } from '../src/utils/random';
+import { seededRandom } from '../src/utils/random.js';
 
 describe('seededRandom', () => {
   test('should return a random value each call when no seed is provided', () => {

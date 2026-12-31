@@ -1,9 +1,9 @@
 import { describe, expect, it, test } from 'vitest';
-import CronDate from '../src/CronDate';
-import { CronExpression, CronExpressionOptions, TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE } from '../src/CronExpression';
-import { CronExpressionParser } from '../src/CronExpressionParser';
-import { CronFieldCollection } from '../src/CronFieldCollection';
-import { CronDayOfMonth, MonthRange } from '../src/fields';
+import CronDate from '../src/CronDate.js';
+import { CronExpression, CronExpressionOptions, TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE } from '../src/CronExpression.js';
+import { CronExpressionParser } from '../src/CronExpressionParser.js';
+import { CronFieldCollection } from '../src/CronFieldCollection.js';
+import { CronDayOfMonth, MonthRange } from '../src/fields/index.js';
 
 describe('CronExpressionParser', () => {
   describe('invalid expression', () => {

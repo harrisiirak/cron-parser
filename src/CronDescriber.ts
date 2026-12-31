@@ -1,7 +1,7 @@
-import type { CronFields } from './CronFieldCollection';
-import { CronMonth } from './fields';
-import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor';
-import { joinList, toOrdinal } from './utils/text';
+import type { CronFields } from './CronFieldCollection.js';
+import { CronMonth } from './fields/index.js';
+import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor.js';
+import { joinList, toOrdinal } from './utils/text.js';
 
 const MONTH_NAMES = [
   'January',

@@ -9,7 +9,7 @@ import {
   DayOfMonthRange,
   DayOfWeekRange,
   SixtyRange,
-} from '../src';
+} from '../src/index.js';
 
 describe('CronField', () => {
   describe('wildcard detection', () => {

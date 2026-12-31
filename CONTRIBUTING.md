@@ -41,7 +41,7 @@ Do not open a public issue or pull request for a security vulnerability. Report 
 
 ### Prerequisites
 
-- Node.js >= 18
+- Node.js ^20.19.0 || >=22.12.0
 - npm (comes with Node.js)
 
 ### Installation

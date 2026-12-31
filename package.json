@@ -2,13 +2,20 @@
   "name": "cron-parser",
   "version": "6.0.0-alpha.2",
   "description": "Node.js library for parsing crontab instructions",
+  "type": "module",
   "main": "dist/index.js",
   "types": "dist/types/index.d.ts",
-  "type": "commonjs",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
-    "bench": "cross-env node -r ts-node/register benchmarks/index.ts",
-    "bench:pattern": "cross-env node -r ts-node/register benchmarks/pattern.ts",
+    "bench": "cross-env node --loader ts-node/esm benchmarks/index.ts",
+    "bench:pattern": "cross-env node --loader ts-node/esm benchmarks/pattern.ts",
     "bench:clean": "node -e \"for (const d of ['versions', 'results']) fs.rmSync('benchmarks/' + d, { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.json",
     "prepublishOnly": "npm run build",
