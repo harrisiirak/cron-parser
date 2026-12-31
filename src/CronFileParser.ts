@@ -18,7 +18,7 @@ export class CronFileParser {
    * @throws If file cannot be read
    */
   static async parseFile(filePath: string): Promise<CronFileParserResult> {
-    const { readFile } = await import('fs/promises');
+    const { readFile } = process.getBuiltinModule('fs').promises;
     const data = await readFile(filePath, 'utf8');
     return CronFileParser.#parseContent(data);
   }
