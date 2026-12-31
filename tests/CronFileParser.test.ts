@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import fs from 'fs';
-import { readFile } from 'fs/promises';
+import { readFile as importedReadFile } from 'fs/promises';
 import { CronFileParser } from '../src/CronFileParser.js';
 import { CronDate } from '../src/CronDate.js';
 import { PredefinedExpressions } from '../src/CronExpressionParser.js';
@@ -26,14 +26,15 @@ const mockCrontabExampleContent = `
 
 describe('CronFileParser', () => {
   beforeEach(() => {
-    vi.mocked(readFile)
+    vi.spyOn(fs.promises, 'readFile').mockImplementation((path: unknown) => {
+      if (path === 'tests/crontab.example') {
+        return Promise.resolve(mockCrontabExampleContent);
+      }
+      return Promise.reject(new Error('File not found'));
+    });
+    vi.mocked(importedReadFile)
       .mockReset()
-      .mockImplementation((path: unknown) => {
-        if (path === 'tests/crontab.example') {
-          return Promise.resolve(mockCrontabExampleContent);
-        }
-        return Promise.reject(new Error('File not found'));
-      });
+      .mockImplementation((...args) => fs.promises.readFile(...args));
 
     // Mock fs
     vi.spyOn(fs, 'readFileSync').mockImplementation((path: unknown) => {
@@ -59,7 +60,7 @@ describe('CronFileParser', () => {
     ])('preserves a weekday schedule with $name', async ({ separator }) => {
       const content = ` \t${['15', '9', '*', '*', '1-5', '/usr/bin/report'].join(separator)}\t \r\n`;
       if (method === 'parseFile') {
-        vi.mocked(readFile).mockResolvedValueOnce(content);
+        vi.mocked(fs.promises.readFile).mockResolvedValueOnce(content);
       } else {
         (fs.readFileSync as Mock).mockReturnValueOnce(content);
       }
@@ -132,13 +133,23 @@ describe('CronFileParser', () => {
   });
 
   describe('parseFile', () => {
+    test('reads a crontab when the fs/promises module cannot be used', async () => {
+      vi.mocked(importedReadFile).mockRejectedValueOnce(new Error('fs/promises is unavailable'));
+
+      const result = await CronFileParser.parseFile('tests/crontab.example');
+
+      expect(result.variables).toEqual({ ENV1: 'test1', ENV2: 'test2' });
+      expect(result.errors).toEqual({});
+      expect(result.expressions).toHaveLength(3);
+    });
+
     test('reads and parses a valid crontab file', async () => {
       const result = await CronFileParser.parseFile('tests/crontab.example');
 
       expect(Object.keys(result.variables)).toHaveLength(2);
       expect(Object.keys(result.errors)).toHaveLength(0);
       expect(result.expressions).toHaveLength(3);
-      expect(readFile).toHaveBeenCalledWith('tests/crontab.example', 'utf8');
+      expect(fs.promises.readFile).toHaveBeenCalledWith('tests/crontab.example', 'utf8');
 
       // Verify expressions are valid
       for (const expr of result.expressions) {
@@ -150,7 +161,7 @@ describe('CronFileParser', () => {
 
     test('throws error for non-existing file', async () => {
       await expect(CronFileParser.parseFile('./nonexistent.txt')).rejects.toThrow('File not found');
-      expect(readFile).toHaveBeenCalledWith('./nonexistent.txt', 'utf8');
+      expect(fs.promises.readFile).toHaveBeenCalledWith('./nonexistent.txt', 'utf8');
     });
   });
 
