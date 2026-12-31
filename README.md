@@ -278,11 +278,11 @@ A preset is one name for a common syntax:
 | ------------------------- | --------- | ------------------------------------------------------------------------------ |
 | `Posix`                   | `posix`   | none                                                                           |
 | `Crontab`                 | `crontab` | `predefinedExpressions`, `monthAndWeekdayNames`, `stepValues`, `sundayAsSeven` |
-| `All`                     | `all`     | every feature                                                                  |
+| `Default`                 | `default` | every feature                                                                  |
 
 `posix` allows no feature, so it is the POSIX minimum: exactly five fields holding numbers, `*`, lists with `,` and ranges with `-`, and a day of week from 0 to 6.
 
-`all` accepts everything the parser accepts without the option, so it is the base to extend with `deny`.
+`default` accepts what the parser accepts without the option, so it is the base to extend with `deny`.
 
 A feature can be given as the `CronSyntaxFeature` member or as its string. Both mean the same, and the same goes for the presets:
 
@@ -298,11 +298,11 @@ A feature can be given as the `CronSyntaxFeature` member or as its string. Both 
 | `SundayAsSeven`              | `sundayAsSeven`              | `7` written in the day of week                                                                              | `0 0 * * 7`, `0 0 * * 5-7`                       |
 | `QuestionMark`               | `questionMark`               | `?` in place of `*`                                                                                         | `0 0 ? * 1`                                      |
 | `LastDay`                    | `lastDay`                    | `L` in the day of month, and a weekday followed by `L` in the day of week                                   | `0 0 L * *`, `0 0 * * 5L`                        |
-| `NearestWeekday`             | `nearestWeekday`             | `W` in the day of month; today that is only `LW`                                                            | `0 0 LW * *`                                     |
+| `LastWeekday`                | `lastWeekday`                | `LW` in the day of month: the last weekday of the month                                                     | `0 0 LW * *`                                     |
 | `NthWeekday`                 | `nthWeekday`                 | `#` in the day of week                                                                                      | `0 0 * * 1#2`                                    |
 | `HashedValues`               | `hashedValues`               | `H` in any of its forms                                                                                     | `H * * * *`, `H(0-29)/10 * * * *`, `H/5 * * * *` |
 
-An expression is accepted when every feature it uses is allowed. A token that uses two features needs both, so `LW` needs `lastDay` and `nearestWeekday`, and `MON-FRI/2` needs `monthAndWeekdayNames` and `stepValues`. A predefined expression is checked by its name, so `@secondly` also needs `secondsField`.
+An expression is accepted when every feature it uses is allowed. A token that uses two features needs both, so `MON-FRI/2` needs `monthAndWeekdayNames` and `stepValues`. `LW` is a feature of its own, so denying `lastDay` does not reject it. A predefined expression is checked by its name, so `@secondly` also needs `secondsField`.
 
 A definition object builds a syntax inline. `extends` names the syntax to start from, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
 
@@ -319,10 +319,10 @@ CronExpressionParser.parse('0 0 12 * * *', { syntax: { extends: 'crontab', allow
 CronExpressionParser.parse('0 0 * * 1', { syntax: { extends: 'crontab', deny: ['sundayAsSeven'] } });
 
 // Everything except seconds and missing fields: 0 12 * * would throw
-CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'all', deny: ['secondsField', 'missingFields'] } });
+CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'default', deny: ['secondsField', 'missingFields'] } });
 ```
 
-The same kind of definition with enum members only:
+The same kind of definition with the named members only:
 
 ```typescript
 import { CronExpressionParser, CronSyntaxFeature, CronSyntaxPreset, type CronSyntaxOption } from 'cron-parser';
@@ -369,10 +369,10 @@ A symbol never equals a string or another symbol, even one with the same descrip
 
 - Registering the same definition under a name again does nothing, so code that runs twice, such as under hot reload, keeps working.
 - Registering a definition with different features under a name that is taken throws.
-- The presets `posix`, `crontab` and `all` cannot be registered.
+- The presets `posix`, `crontab` and `default` cannot be registered.
 - The definition is required, and `undefined` throws.
 - The features of a definition are fixed when it is registered, so each name it extends must already exist.
-- The second argument can also be a name, which makes an alias, as in `registerSyntax('everything', 'all')`.
+- The second argument can also be a name, which makes an alias, as in `registerSyntax('everything', 'default')`.
 - The registry belongs to the loaded copy of the library, so two installed copies of cron-parser in one process each keep their own names.
 
 An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
@@ -402,7 +402,7 @@ A wrong `syntax` option and a wrong `registerSyntax()` call throw a plain `Error
 - cronie's `~` is not supported.
 - Real cron joins the day of month and day of week with AND when either one starts with `*`, so `0 0 */2 * 1` runs only on Mondays that fall on an odd day of the month. This library runs it on every odd day and on every Monday, with or without `syntax`, because the option only accepts or rejects text and does not change what an expression means.
 
-A validator is best built from scratch or from `crontab`. `all` gets every feature the library adds, so a validator built on `all` accepts more after an update.
+A validator is best built from scratch or from `crontab`. When an update makes the parser accept more on its own, `default` accepts it too.
 
 `stringify()` can return text outside the syntax. `0,15,30,45 * * * *` passes `posix`, and it stringifies to `*/15 * * * *`, which uses steps:
 

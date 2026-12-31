@@ -11,7 +11,6 @@ export {
   CronSyntaxPreset,
   type CronSyntaxBase,
   type CronSyntaxDefinition,
-  type CronSyntaxFeatureName,
   type CronSyntaxName,
   type CronSyntaxOption,
 } from './CronSyntax.js';

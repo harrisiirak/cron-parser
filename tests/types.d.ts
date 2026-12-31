@@ -115,6 +115,11 @@ expectAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['sundayAsSeven']
 expectAssignable<CronSyntaxOption>({ extends: ['crontab', Symbol('backend')], allow: [], deny: [] });
 expectAssignable<CronSyntaxOption>({ extends: undefined, allow: undefined, deny: undefined });
 
+// Assert that a feature and a preset can be written as a plain string
+expectAssignable<CronSyntaxFeature>('lastDay');
+expectAssignable<CronSyntaxPreset>('crontab');
+expectNotAssignable<CronSyntaxFeature>('stepValue');
+
 // Assert that the syntax option rejects a misspelt feature and deny without extends
 expectNotAssignable<CronSyntaxOption>({ allow: ['stepValue'] });
 expectNotAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['stepValue'] });

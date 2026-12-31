@@ -1,62 +1,66 @@
 import type { RawCronFields } from './CronExpressionParser.js';
 import { CronSyntaxError } from './CronSyntaxError.js';
 
-/** A part of the cron syntax that an option can allow or refuse. */
-export enum CronSyntaxFeature {
+/** The parts of the cron syntax that an option can allow or refuse. */
+export const CronSyntaxFeature = {
   /** a sixth field in front, for seconds */
-  SecondsField = 'secondsField',
+  SecondsField: 'secondsField',
   /** fewer than five fields, or an empty expression; the missing ones are filled in */
-  MissingFields = 'missingFields',
+  MissingFields: 'missingFields',
   /** the names Linux cron knows: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` */
-  PredefinedExpressions = 'predefinedExpressions',
+  PredefinedExpressions: 'predefinedExpressions',
   /** the names only this library knows: `@minutely`, `@secondly`, `@weekdays`, `@weekends` */
-  ExtraPredefinedExpressions = 'extraPredefinedExpressions',
+  ExtraPredefinedExpressions: 'extraPredefinedExpressions',
   /** `JAN`-`DEC` and `SUN`-`SAT`, in any case */
-  MonthAndWeekdayNames = 'monthAndWeekdayNames',
+  MonthAndWeekdayNames: 'monthAndWeekdayNames',
   /** a step after `*`, `?` or a range */
-  StepValues = 'stepValues',
+  StepValues: 'stepValues',
   /** a step after a single value, read as "from this value to the end" */
-  StepFromSingleValue = 'stepFromSingleValue',
+  StepFromSingleValue: 'stepFromSingleValue',
   /** `7` written in the day of week */
-  SundayAsSeven = 'sundayAsSeven',
+  SundayAsSeven: 'sundayAsSeven',
   /** `?` in place of `*` */
-  QuestionMark = 'questionMark',
+  QuestionMark: 'questionMark',
   /** `L` in the day of month, and a weekday followed by `L` in the day of week */
-  LastDay = 'lastDay',
-  /** `W` in the day of month; today that is only `LW` */
-  NearestWeekday = 'nearestWeekday',
+  LastDay: 'lastDay',
+  /** `LW` in the day of month: the last weekday of the month */
+  LastWeekday: 'lastWeekday',
   /** `#` in the day of week */
-  NthWeekday = 'nthWeekday',
+  NthWeekday: 'nthWeekday',
   /** `H` in any of its forms */
-  HashedValues = 'hashedValues',
-}
+  HashedValues: 'hashedValues',
+} as const;
 
-/** A named set of allowed features. */
-export enum CronSyntaxPreset {
+/** One of the `CronSyntaxFeature` values. */
+export type CronSyntaxFeature = (typeof CronSyntaxFeature)[keyof typeof CronSyntaxFeature];
+
+/** The named sets of allowed features. */
+export const CronSyntaxPreset = {
   /** none */
-  Posix = 'posix',
+  Posix: 'posix',
   /** `PredefinedExpressions`, `MonthAndWeekdayNames`, `StepValues`, `SundayAsSeven` */
-  Crontab = 'crontab',
-  /** every feature */
-  All = 'all',
-}
+  Crontab: 'crontab',
+  /** what the parser accepts without a syntax option: every feature */
+  Default: 'default',
+} as const;
 
-export type CronSyntaxFeatureName = CronSyntaxFeature | `${CronSyntaxFeature}`;
+/** One of the `CronSyntaxPreset` values. */
+export type CronSyntaxPreset = (typeof CronSyntaxPreset)[keyof typeof CronSyntaxPreset];
 
-export type CronSyntaxName = CronSyntaxPreset | `${CronSyntaxPreset}` | (string & {}) | symbol;
+export type CronSyntaxName = CronSyntaxPreset | (string & {}) | symbol;
 
 export type CronSyntaxBase = CronSyntaxName | readonly CronSyntaxName[];
 
 export type CronSyntaxDefinition =
   | {
       extends?: CronSyntaxBase | undefined;
-      allow?: readonly CronSyntaxFeatureName[] | undefined;
+      allow?: readonly CronSyntaxFeature[] | undefined;
       deny?: undefined;
     }
   | {
       extends: CronSyntaxBase;
-      allow?: readonly CronSyntaxFeatureName[] | undefined;
-      deny: readonly CronSyntaxFeatureName[];
+      allow?: readonly CronSyntaxFeature[] | undefined;
+      deny: readonly CronSyntaxFeature[];
     };
 
 export type CronSyntaxOption = CronSyntaxName | CronSyntaxDefinition;
@@ -81,7 +85,7 @@ const PRESETS = new Map<string | symbol, ReadonlySet<CronSyntaxFeature>>([
       CronSyntaxFeature.SundayAsSeven,
     ]),
   ],
-  [CronSyntaxPreset.All, new Set(ALL_FEATURES)],
+  [CronSyntaxPreset.Default, new Set(ALL_FEATURES)],
 ]);
 const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(ALL_FEATURES);
 const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
@@ -254,11 +258,11 @@ export class CronSyntax {
       const base = body.slice(0, slash);
       used.add(/^\w+$/.test(base) ? CronSyntaxFeature.StepFromSingleValue : CronSyntaxFeature.StepValues);
     }
-    if ((field === 'dayOfMonth' || isDayOfWeek) && body.includes('L')) {
-      used.add(CronSyntaxFeature.LastDay);
-    }
     if (field === 'dayOfMonth' && body.includes('W')) {
-      used.add(CronSyntaxFeature.NearestWeekday);
+      // The L of LW belongs to the last weekday, so it is not the last day too
+      used.add(CronSyntaxFeature.LastWeekday);
+    } else if ((field === 'dayOfMonth' || isDayOfWeek) && body.includes('L')) {
+      used.add(CronSyntaxFeature.LastDay);
     }
     if (isDayOfWeek && CronSyntax.#hasWrittenSeven(body)) {
       used.add(CronSyntaxFeature.SundayAsSeven);
@@ -460,7 +464,7 @@ export class CronSyntax {
   }
 
   /**
-   * Tells whether a value is a feature name, as the enum member or its string.
+   * Tells whether a value is a feature name.
    *
    * @param {unknown} value - Value to check.
    * @returns {boolean} `true` when the value is one of the feature strings.

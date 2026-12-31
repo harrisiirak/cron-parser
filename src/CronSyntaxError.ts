@@ -2,7 +2,7 @@ import type { RawCronFields } from './CronExpressionParser.js';
 import type { CronSyntaxFeature } from './CronSyntax.js';
 
 /**
- * The words that name each feature in a syntax error message. The keys are the feature values, not the enum members,
+ * The words that name each feature in a syntax error message. The keys are written out, not taken from CronSyntaxFeature,
  * so this table does not depend on the order in which the modules load.
  */
 const FEATURE_WORDS: Record<CronSyntaxFeature, string> = {
@@ -16,7 +16,7 @@ const FEATURE_WORDS: Record<CronSyntaxFeature, string> = {
   sundayAsSeven: 'Sunday as 7',
   questionMark: 'a question mark (?)',
   lastDay: 'last day (L)',
-  nearestWeekday: 'nearest weekday (W)',
+  lastWeekday: 'last weekday (LW)',
   nthWeekday: 'nth weekday (#)',
   hashedValues: 'a hashed value (H)',
 };

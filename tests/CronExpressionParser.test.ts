@@ -461,8 +461,8 @@ describe('CronExpressionParser', () => {
         ).toThrow(/^Invalid cron expression, expected 6 fields$/);
       });
 
-      test('five fields are rejected with the all syntax', () => {
-        expect(() => CronExpressionParser.parse('0 0 * * 1', { strict: true, syntax: 'all' })).toThrow(
+      test('five fields are rejected with the default syntax', () => {
+        expect(() => CronExpressionParser.parse('0 0 * * 1', { strict: true, syntax: 'default' })).toThrow(
           /^Invalid cron expression, expected 6 fields$/,
         );
       });

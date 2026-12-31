@@ -1,13 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import { CronExpressionParser } from '../src/CronExpressionParser.js';
-import {
-  CronSyntax,
-  CronSyntaxFeature,
-  CronSyntaxPreset,
-  type CronSyntaxFeatureName,
-  type CronSyntaxOption,
-} from '../src/CronSyntax.js';
+import { CronSyntax, CronSyntaxFeature, CronSyntaxPreset, type CronSyntaxOption } from '../src/CronSyntax.js';
 import { CronSyntaxError } from '../src/CronSyntaxError.js';
 
 const allowed = (option: CronSyntaxOption) =>
@@ -32,8 +26,8 @@ const rejection = (expression: string, syntax: CronSyntaxOption, hashSeed?: stri
   throw new Error(`${expression} was accepted`);
 };
 
-const only = (...features: CronSyntaxFeatureName[]): CronSyntaxOption => ({ allow: features });
-const without = (feature: CronSyntaxFeatureName): CronSyntaxOption => ({ extends: 'all', deny: [feature] });
+const only = (...features: CronSyntaxFeature[]): CronSyntaxOption => ({ allow: features });
+const without = (feature: CronSyntaxFeature): CronSyntaxOption => ({ extends: 'default', deny: [feature] });
 
 const expectRejected = (
   expression: string,
@@ -58,8 +52,8 @@ describe('resolving a syntax', () => {
     expect(allowed('crontab')).toEqual(CRONTAB);
   });
 
-  test('all allows every feature', () => {
-    expect(allowed('all')).toEqual(Object.values(CronSyntaxFeature));
+  test('default allows every feature', () => {
+    expect(allowed('default')).toEqual(Object.values(CronSyntaxFeature));
   });
 
   test('a preset member is its string', () => {
@@ -103,7 +97,7 @@ describe('resolving a syntax', () => {
   });
 
   test('everything but one feature', () => {
-    expect(allowed({ extends: 'all', deny: ['secondsField'] })).toEqual(
+    expect(allowed({ extends: 'default', deny: ['secondsField'] })).toEqual(
       Object.values(CronSyntaxFeature).filter((feature) => feature !== CronSyntaxFeature.SecondsField),
     );
   });
@@ -124,7 +118,7 @@ describe('resolving a syntax', () => {
     expect(allowed({ extends: 'crontab', deny: ['hashedValues'] })).toEqual(CRONTAB);
   });
 
-  test('enum members and strings mix', () => {
+  test('feature members and strings mix', () => {
     expect(allowed({ allow: [CronSyntaxFeature.StepValues, 'lastDay'] })).toEqual([
       CronSyntaxFeature.StepValues,
       CronSyntaxFeature.LastDay,
@@ -184,12 +178,12 @@ describe('a wrong syntax option', () => {
   });
 
   test('an object that inherits from a custom prototype is a wrong option', () => {
-    const parent = Object.assign(Object.create(null) as object, { extends: 'all' });
+    const parent = Object.assign(Object.create(null) as object, { extends: 'default' });
     expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
   });
 
   test('an object that inherits extends from a parent with its own isPrototypeOf is a wrong option', () => {
-    const parent = Object.assign(Object.create(null) as object, { extends: 'all', isPrototypeOf: null });
+    const parent = Object.assign(Object.create(null) as object, { extends: 'default', isPrototypeOf: null });
     expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
   });
 
@@ -257,7 +251,7 @@ describe('a wrong syntax option', () => {
   test('an extends list with a replaced iterator is checked by index', () => {
     const bases = Object.assign([42], {
       *[Symbol.iterator]() {
-        yield 'all';
+        yield 'default';
       },
     });
     expect(() => CronSyntax.from({ extends: bases } as never)).toThrow(
@@ -294,7 +288,7 @@ describe('a wrong syntax option', () => {
   });
 
   test('deny that is not a list is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: 'all', deny: 'stepValues' } as never)).toThrow(
+    expect(() => CronSyntax.from({ extends: 'default', deny: 'stepValues' } as never)).toThrow(
       'Invalid syntax option, "deny" must be a list of features',
     );
   });
@@ -327,13 +321,13 @@ describe('a wrong syntax option', () => {
   });
 
   test('an object with a broken toString in deny is an unknown feature', () => {
-    expect(() => CronSyntax.from({ extends: 'all', deny: [{ toString: null }] } as never)).toThrow(
+    expect(() => CronSyntax.from({ extends: 'default', deny: [{ toString: null }] } as never)).toThrow(
       'Invalid syntax option, unknown feature: object',
     );
   });
 
   test('an unknown feature in deny is a wrong option', () => {
-    expect(() => CronSyntax.from({ extends: 'all', deny: ['stepValue'] } as never)).toThrow(
+    expect(() => CronSyntax.from({ extends: 'default', deny: ['stepValue'] } as never)).toThrow(
       'Invalid syntax option, unknown feature: stepValue',
     );
   });
@@ -465,8 +459,8 @@ describe('registering a syntax', () => {
     expect(() => CronSyntax.register('crontab', {})).toThrow('Invalid syntax name, "crontab" is a preset');
   });
 
-  test('the name all cannot be registered', () => {
-    expect(() => CronSyntax.register('all', {})).toThrow('Invalid syntax name, "all" is a preset');
+  test('the name default cannot be registered', () => {
+    expect(() => CronSyntax.register('default', {})).toThrow('Invalid syntax name, "default" is a preset');
   });
 
   test('an empty name cannot be registered', () => {
@@ -518,7 +512,7 @@ describe('registering a syntax', () => {
 
   test('a registered syntax ignores later changes to its definition', () => {
     const name = 'registered-list-changed-later';
-    const allow: CronSyntaxFeatureName[] = ['stepValues'];
+    const allow: CronSyntaxFeature[] = ['stepValues'];
     CronSyntax.register(name, { allow });
     allow.push('lastDay');
     expect(allowed(name)).toEqual([CronSyntaxFeature.StepValues]);
@@ -639,8 +633,8 @@ describe('features of the whole expression', () => {
     expect(() => parse('0 0 12 * * *', { extends: 'crontab', allow: ['secondsField'] })).not.toThrow();
   });
 
-  test('all accepts what no other option accepts', () => {
-    expect(() => parse('@secondly', 'all')).not.toThrow();
+  test('default accepts what no other option accepts', () => {
+    expect(() => parse('@secondly', 'default')).not.toThrow();
   });
 
   test('an undefined option accepts a library-only predefined expression', () => {
@@ -884,7 +878,7 @@ describe('the question mark', () => {
   });
 });
 
-describe('last day, nearest weekday and nth weekday', () => {
+describe('last day, last weekday and nth weekday', () => {
   test('the last day of the month is rejected when not allowed', () => {
     expectRejected('0 0 L * *', without('lastDay'), CronSyntaxFeature.LastDay, 'dayOfMonth', 'L');
   });
@@ -905,20 +899,16 @@ describe('last day, nearest weekday and nth weekday', () => {
     expect(() => parse('0 0 * JUL *', without('lastDay'))).not.toThrow();
   });
 
-  test('LW without nearest weekday is rejected', () => {
-    expectRejected('0 0 LW * *', only('lastDay'), CronSyntaxFeature.NearestWeekday, 'dayOfMonth', 'LW');
+  test('LW is rejected when only the last day is allowed', () => {
+    expectRejected('0 0 LW * *', only('lastDay'), CronSyntaxFeature.LastWeekday, 'dayOfMonth', 'LW');
   });
 
-  test('LW without last day is rejected', () => {
-    expectRejected('0 0 LW * *', only('nearestWeekday'), CronSyntaxFeature.LastDay, 'dayOfMonth', 'LW');
+  test('LW parses with its own feature alone', () => {
+    expect(() => parse('0 0 LW * *', only('lastWeekday'))).not.toThrow();
   });
 
-  test('LW parses with both features', () => {
-    expect(() => parse('0 0 LW * *', only('lastDay', 'nearestWeekday'))).not.toThrow();
-  });
-
-  test('the W of a weekday name is not the nearest weekday', () => {
-    expect(() => parse('0 0 * * WED', without('nearestWeekday'))).not.toThrow();
+  test('the W of a weekday name is not the last weekday of the month', () => {
+    expect(() => parse('0 0 * * WED', without('lastWeekday'))).not.toThrow();
   });
 
   test('the nth weekday is rejected when not allowed', () => {
@@ -1058,7 +1048,7 @@ describe('presets', () => {
     expectRejected('0 0 * * 7', 'posix', CronSyntaxFeature.SundayAsSeven, 'dayOfWeek', '7');
   });
 
-  test('all takes a hash, LW and a last weekday in one expression', () => {
-    expect(() => parse('H 0 LW * 5L', 'all')).not.toThrow();
+  test('default takes a hash, LW and a last weekday in one expression', () => {
+    expect(() => parse('H 0 LW * 5L', 'default')).not.toThrow();
   });
 });
