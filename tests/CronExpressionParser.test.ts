@@ -1817,6 +1817,8 @@ describe('CronExpressionParser', () => {
         '2024-03-30T12:00:00Z',
         ['2024-03-31T01:30:00.000Z', '2024-04-06T01:30:00.000Z'],
       ],
+      // every hour runs on Saturday, so nothing moves to Sunday
+      ['America/Nuuk', '0 0 * * * 6', '2024-03-30T23:30:00Z', ['2024-03-31T00:00:00.000Z', '2024-04-06T01:00:00.000Z']],
       // 02:45 -> 03:45, 03:55 still exists but 02:50 and 03:30 do not
       [
         'Pacific/Chatham',

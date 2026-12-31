@@ -447,6 +447,10 @@ export class CronExpression {
    * @private
    */
   #isSkippedHourScheduled(date: CronDate): boolean {
+    // A schedule that runs every hour has no run to move.
+    if (this.#fields.hour.values.length === 24) {
+      return false;
+    }
     const skippedHour = date.getSkippedHour();
     if (skippedHour === null) {
       return false;
