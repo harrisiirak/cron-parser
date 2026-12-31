@@ -80,6 +80,8 @@ When stringifying fields with an nth occurrence, a whole week is written as `*#n
 
 In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SUN` and `7-SUN` both select only Sunday.
 
+`CronDate.getDay()` returns `0` on Sunday. `CronDate.setDay()` accepts both `0` and `7` for the Sunday of the current ISO week (Monday through Sunday).
+
 ## Options
 
 | Option      | Type                     | Description                                                                                                                 |

@@ -366,6 +366,19 @@ describe('CronDate', () => {
     expect(date1.getDay()).toEqual(3);
   });
 
+  test('setDay(getDay()) preserves a Sunday during a repeated local hour', () => {
+    const date = new CronDate('2024-11-03T06:30:00.000Z', 'America/New_York');
+    expect(date.getDay()).toBe(0);
+    date.setDay(date.getDay());
+    expect(date.toISOString()).toBe('2024-11-03T06:30:00.000Z');
+  });
+
+  test.each([0, 7])('setDay(%i) selects the same Sunday across a year boundary', (weekday) => {
+    const date = new CronDate('2021-12-30T12:00:00.000Z', 'UTC');
+    date.setDay(weekday);
+    expect(date.toISOString()).toBe('2022-01-02T12:00:00.000Z');
+  });
+
   test('setMonth should succeed', () => {
     const date1 = new CronDate(new Date('2021-12-30T00:59:58.000-00:00'), 'UTC');
     date1.setMonth(3);

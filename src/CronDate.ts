@@ -525,11 +525,11 @@ export class CronDate {
   }
 
   /**
-   * Sets the day of the week.
-   * @param d
+   * Sets the day within the current ISO week (Monday through Sunday).
+   * @param d Weekday number, with both 0 and 7 denoting Sunday.
    */
   setDay(d: number): void {
-    this.#set('weekday', d);
+    this.#set('weekday', d === 0 ? 7 : d);
   }
 
   /**
