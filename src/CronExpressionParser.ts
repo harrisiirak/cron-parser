@@ -84,7 +84,7 @@ export type RawCronExpression = {
   hasSecondsField: boolean;
   isPredefined: boolean;
   input: string; // the expression given to parse(), trimmed
-  expression: string; // the expression the fields are read from: the input, or what it stands for
+  source: string; // the text the fields are read from: the expression as given, or what it stands for
 };
 
 /**
@@ -188,7 +188,7 @@ export class CronExpressionParser {
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
 
-    return new CronExpression(fields, { ...options, expression: rawExpression.expression });
+    return new CronExpression(fields, { ...options, expression: rawExpression.source });
   }
 
   /**
@@ -200,20 +200,19 @@ export class CronExpressionParser {
    * @returns {RawCronExpression} The raw fields, with what the syntax check needs to know about the expression.
    */
   static #getRawExpression(expression: string, strict: boolean, minFieldsCount: number): RawCronExpression {
-    // The fields are read from the trimmed expression, so look up a predefined one the same way
-    const trimmed = expression?.trim();
-    const isPredefined = !!trimmed && Object.hasOwn(PredefinedExpressions, trimmed);
-    if (isPredefined) {
-      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
-    }
+    const input = expression?.trim() ?? '';
+    const isPredefined = Object.hasOwn(PredefinedExpressions, input);
     if (strict && !expression.length) {
       throw new Error('Invalid cron expression');
     }
-    expression = expression || '0 * * * * *';
-    if (expression.length > MAX_EXPRESSION_LENGTH) {
+    // What the fields are read from: a predefined name stands for an expression, and an empty one runs every minute
+    const source = isPredefined
+      ? PredefinedExpressions[input as keyof typeof PredefinedExpressions]
+      : expression || '0 * * * * *';
+    if (source.length > MAX_EXPRESSION_LENGTH) {
       throw new Error(`Invalid cron expression, too long, expected at most ${MAX_EXPRESSION_LENGTH} characters`);
     }
-    const atoms = expression.trim().split(/\s+/);
+    const atoms = source.trim().split(/\s+/);
     if (strict && atoms.length < minFieldsCount) {
       throw new Error(`Invalid cron expression, expected ${minFieldsCount} fields`);
     }
@@ -222,9 +221,9 @@ export class CronExpressionParser {
     }
     // Seconds count as given only when the input itself had six fields:
     // not for the empty-expression default and not for @ aliases.
-    const hasSecondsField = !!trimmed && !isPredefined && atoms.length === 6;
+    const hasSecondsField = input !== '' && !isPredefined && atoms.length === 6;
     // Counted before the missing fields are filled in below. An empty expression has none.
-    const fieldCount = trimmed ? atoms.length : 0;
+    const fieldCount = input === '' ? 0 : atoms.length;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
@@ -235,8 +234,8 @@ export class CronExpressionParser {
       fieldCount,
       hasSecondsField,
       isPredefined,
-      input: trimmed ?? '',
-      expression,
+      input,
+      source,
     };
   }
 

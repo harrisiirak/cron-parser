@@ -1518,6 +1518,14 @@ describe('CronExpressionParser', () => {
     expect(interval.toString()).toEqual(expression);
   });
 
+  test('toString() gives the expression a predefined name stands for', () => {
+    expect(CronExpressionParser.parse('@daily').toString()).toBe('0 0 0 * * *');
+  });
+
+  test('toString() gives the expression an empty one stands for', () => {
+    expect(CronExpressionParser.parse('').toString()).toBe('0 * * * * *');
+  });
+
   test('fields are accessible', () => {
     const interval = CronExpressionParser.parse('0 1 2 3 * 1-3,5');
     expect(interval).toBeTruthy();

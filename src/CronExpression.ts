@@ -384,8 +384,9 @@ export class CronExpression {
   }
 
   /**
-   * Returns the string representation of the cron expression.
-   * @returns {CronDate} - The next schedule date.
+   * Returns the cron expression as it was given to `parse()`. A predefined or empty one is returned as the expression
+   * it stands for.
+   * @returns {string} - The cron expression.
    */
   toString(): string {
     /* istanbul ignore next - should be impossible under normal use to trigger the or branch */
