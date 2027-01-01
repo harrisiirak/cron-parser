@@ -313,6 +313,14 @@ export class CronExpression {
     return items;
   }
 
+  /**
+   * Clamps the date to the start and end dates of the cron expression.
+   * Only the configured bounds are applied when setting the initial date or resetting the iterator.
+   *
+   * @param date {CronDate} - The date to clamp.
+   * @returns {CronDate} The original date if it is within the time span, or the nearest boundary otherwise.
+   * @private
+   */
   #clampDate(date: CronDate): CronDate {
     if (this.#startDate && date.getTime() < this.#startDate.getTime()) {
       return this.#startDate;
