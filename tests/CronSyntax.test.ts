@@ -4,8 +4,8 @@ import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import { CronSyntax, CronSyntaxFeature, CronSyntaxPreset, type CronSyntaxOption } from '../src/CronSyntax.js';
 import { CronSyntaxError } from '../src/CronSyntaxError.js';
 
-const allowed = (option: CronSyntaxOption) =>
-  Object.values(CronSyntaxFeature).filter((feature) => CronSyntax.from(option)!.allows(feature));
+const allowed = (option?: CronSyntaxOption) =>
+  Object.values(CronSyntaxFeature).filter((feature) => CronSyntax.from(option).allows(feature));
 
 const CRONTAB = [
   CronSyntaxFeature.PredefinedExpressions,
@@ -60,8 +60,8 @@ describe('resolving a syntax', () => {
     expect(allowed(CronSyntaxPreset.Crontab)).toEqual(CRONTAB);
   });
 
-  test('an omitted option is no syntax', () => {
-    expect(CronSyntax.from(undefined)).toBeUndefined();
+  test('an omitted option is the default syntax', () => {
+    expect(allowed()).toEqual(allowed('default'));
   });
 
   test('a definition from scratch allows only what it lists', () => {
@@ -539,9 +539,9 @@ describe('the order of errors', () => {
     );
   });
 
-  test('an invalid time zone is reported before a syntax error', () => {
+  test('a syntax error is reported before an invalid time zone', () => {
     expect(() => CronExpressionParser.parse('0 0 12 * * *', { tz: 'Invalid/Zone', syntax: 'crontab' })).toThrow(
-      'CronDate: invalid timezone: Invalid/Zone',
+      'Syntax error, a seconds field is not allowed in the second field, got value: 0',
     );
   });
 });

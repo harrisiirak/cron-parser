@@ -62,7 +62,7 @@ export type CronSyntaxDefinition =
 
 export type CronSyntaxOption = CronSyntaxPreset | CronSyntaxDefinition;
 
-/** The expression as it was written, with the facts the syntax check needs. */
+/** The raw fields, with what the syntax check needs to know about the expression as it was written. */
 export type CronWrittenExpression = RawCronFields & {
   hasSecondsField: boolean;
   text: string; // the trimmed expression as typed, '' when empty or missing
@@ -116,14 +116,11 @@ export class CronSyntax {
   /**
    * Resolves a syntax option into the syntax it names or defines.
    *
-   * @param {CronSyntaxOption | undefined} option - A preset name, a definition object, or `undefined`.
-   * @returns {CronSyntax | undefined} The resolved syntax, or `undefined` when the option is omitted.
+   * @param {CronSyntaxOption} [option='default'] - A preset name or a definition object.
+   * @returns {CronSyntax} The resolved syntax.
    * @throws {Error} When the option is neither a preset name nor a valid definition.
    */
-  static from(option: CronSyntaxOption | undefined): CronSyntax | undefined {
-    if (option === undefined) {
-      return undefined;
-    }
+  static from(option: CronSyntaxOption = CronSyntaxPreset.Default): CronSyntax {
     return new CronSyntax(CronSyntax.#resolve(option));
   }
 
