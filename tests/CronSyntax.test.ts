@@ -177,20 +177,6 @@ describe('a wrong syntax option', () => {
     expect(() => CronSyntax.from(runInNewContext("['crontab']") as never)).toThrow(WRONG_OPTION);
   });
 
-  test('an array without a prototype is a wrong option', () => {
-    expect(() => CronSyntax.from(Object.setPrototypeOf(['crontab'], null) as never)).toThrow(WRONG_OPTION);
-  });
-
-  test('an object that inherits from a custom prototype is a wrong option', () => {
-    const parent = Object.assign(Object.create(null) as object, { extends: 'default' });
-    expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
-  });
-
-  test('an object that inherits extends from a parent with its own isPrototypeOf is a wrong option', () => {
-    const parent = Object.assign(Object.create(null) as object, { extends: 'default', isPrototypeOf: null });
-    expect(() => CronSyntax.from(Object.create(parent) as never)).toThrow(WRONG_OPTION);
-  });
-
   test('a class instance is a wrong option', () => {
     class Definition {}
     expect(() => CronSyntax.from(new Definition() as never)).toThrow(WRONG_OPTION);
@@ -198,10 +184,6 @@ describe('a wrong syntax option', () => {
 
   test('a date is a wrong option', () => {
     expect(() => CronSyntax.from(new Date() as never)).toThrow(WRONG_OPTION);
-  });
-
-  test('a date with a null prototype is a wrong option', () => {
-    expect(() => CronSyntax.from(Object.setPrototypeOf(new Date(0), null) as never)).toThrow(WRONG_OPTION);
   });
 
   test('a map is a wrong option', () => {

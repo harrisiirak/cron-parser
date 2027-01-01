@@ -1,5 +1,6 @@
 import type { RawCronExpression, RawCronFields } from './CronExpressionParser.js';
 import { CronSyntaxError } from './CronSyntaxError.js';
+import { isPlainObject } from './utils/object.js';
 
 /** The parts of the cron syntax that an option can allow or refuse. */
 export const CronSyntaxFeature = {
@@ -60,9 +61,13 @@ export type CronSyntaxDefinition =
       deny: readonly CronSyntaxFeature[];
     };
 
+/** What the `syntax` option takes: the name of a preset, or a definition. */
 export type CronSyntaxOption = CronSyntaxPreset | CronSyntaxDefinition;
 
+/** Every feature, in the order in which a field is checked for them. */
 const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);
+
+/** The features each preset allows. */
 const PRESETS = new Map<string, ReadonlySet<CronSyntaxFeature>>([
   [CronSyntaxPreset.Posix, new Set<CronSyntaxFeature>()],
   [
@@ -76,9 +81,17 @@ const PRESETS = new Map<string, ReadonlySet<CronSyntaxFeature>>([
   ],
   [CronSyntaxPreset.Default, new Set(ALL_FEATURES)],
 ]);
+
+/** The strings that `allow` and `deny` take. */
 const FEATURE_NAMES: ReadonlySet<string> = new Set<string>(ALL_FEATURES);
+
+/** The keys a definition can have. */
 const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny']);
+
+/** The predefined names that only this library knows. Linux cron knows the others. */
 const EXTRA_PREDEFINED_NAMES: ReadonlySet<string> = new Set(['@minutely', '@secondly', '@weekdays', '@weekends']);
+
+/** The fields that are checked, in this order. */
 const CHECKED_FIELDS: ReadonlyArray<keyof RawCronFields> = [
   'second',
   'minute',
@@ -87,6 +100,8 @@ const CHECKED_FIELDS: ReadonlyArray<keyof RawCronFields> = [
   'month',
   'dayOfWeek',
 ];
+
+/** Finds a month or weekday name, such as `JAN`, in a field that has been parsed. */
 const NAME_PATTERN = /[A-Za-z]{3}/;
 
 /**
@@ -113,7 +128,7 @@ export class CronSyntax {
    * @throws {Error} When the option is neither a preset name nor a valid definition.
    */
   static from(option: CronSyntaxOption = CronSyntaxPreset.Default): CronSyntax {
-    return new CronSyntax(CronSyntax.#resolve(option));
+    return new CronSyntax(CronSyntax.#featuresOfOption(option));
   }
 
   /**
@@ -224,7 +239,7 @@ export class CronSyntax {
     } else if ((field === 'dayOfMonth' || isDayOfWeek) && body.includes('L')) {
       used.add(CronSyntaxFeature.LastDay);
     }
-    if (isDayOfWeek && CronSyntax.#hasSeven(body)) {
+    if (isDayOfWeek && CronSyntax.#usesSevenForSunday(body)) {
       used.add(CronSyntaxFeature.SundayAsSeven);
     }
   }
@@ -237,13 +252,13 @@ export class CronSyntax {
    * @returns {boolean} `true` when the value or one end of its range is the number 7.
    * @private
    */
-  static #hasSeven(body: string): boolean {
+  static #usesSevenForSunday(body: string): boolean {
     const value = body.split('/')[0].replace(/L$/, '');
     return value.split('-').some((part) => /^\d+$/.test(part) && Number(part) === 7);
   }
 
   /**
-   * Turns an option value into its feature set. A string is looked up as a preset, a plain object is read as a
+   * Finds the features that a `syntax` option allows. A string is looked up as a preset, a plain object is read as a
    * definition, and anything else is refused.
    *
    * @param {unknown} option - Value given as a syntax option.
@@ -251,7 +266,7 @@ export class CronSyntax {
    * @throws {Error} When the option is not a preset name or a plain object, or the definition is invalid.
    * @private
    */
-  static #resolve(option: unknown): ReadonlySet<CronSyntaxFeature> {
+  static #featuresOfOption(option: unknown): ReadonlySet<CronSyntaxFeature> {
     if (typeof option === 'string') {
       const features = PRESETS.get(option);
       if (features === undefined) {
@@ -259,8 +274,8 @@ export class CronSyntax {
       }
       return features;
     }
-    if (CronSyntax.#isPlainObject(option)) {
-      return CronSyntax.#resolveDefinition(option);
+    if (isPlainObject(option)) {
+      return CronSyntax.#featuresOfDefinition(option);
     }
     throw new Error('Invalid syntax option, expected a preset name or a definition object');
   }
@@ -273,7 +288,7 @@ export class CronSyntax {
    * @throws {Error} When a key is unknown, `extends` or a list is invalid, or a feature is both allowed and denied.
    * @private
    */
-  static #resolveDefinition(definition: Record<string, unknown>): Set<CronSyntaxFeature> {
+  static #featuresOfDefinition(definition: Record<string, unknown>): Set<CronSyntaxFeature> {
     for (const key of Reflect.ownKeys(definition)) {
       if (typeof key === 'symbol' || !DEFINITION_KEYS.has(key)) {
         throw new Error(`Invalid syntax option, unknown key: ${String(key)}`);
@@ -291,7 +306,7 @@ export class CronSyntax {
       throw new Error(`Invalid syntax option, feature in both "allow" and "deny": ${both}`);
     }
 
-    const features = new Set(extendsValue === undefined ? [] : CronSyntax.#resolve(extendsValue));
+    const features = new Set(extendsValue === undefined ? [] : CronSyntax.#featuresOfOption(extendsValue));
     for (const feature of allow) {
       features.add(feature);
     }
@@ -361,29 +376,5 @@ export class CronSyntax {
    */
   static #isFeature(value: unknown): value is CronSyntaxFeature {
     return typeof value === 'string' && FEATURE_NAMES.has(value);
-  }
-
-  /**
-   * Tells whether a value is a plain object that can be a definition. Its prototype is either none or a root prototype,
-   * such as the `Object.prototype` of any realm, where a realm is another context like a `vm` context. Arrays, dates and
-   * maps are not plain, even without a prototype. `extends`, `allow` and `deny` must be the object's own keys, not
-   * inherited ones.
-   *
-   * @param {unknown} value - Value to check.
-   * @returns {boolean} `true` for a plain object.
-   * @private
-   */
-  static #isPlainObject(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return false;
-    }
-    if (Object.prototype.toString.call(value) !== '[object Object]') {
-      return false;
-    }
-    const prototype = Object.getPrototypeOf(value) as object | null;
-    if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
-      return false;
-    }
-    return ![...DEFINITION_KEYS].some((key) => key in value && !Object.hasOwn(value, key));
   }
 }
