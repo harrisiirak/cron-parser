@@ -94,6 +94,9 @@ export class CronFileParser {
     const atoms = entry.split(/\s+/);
     // A nickname such as `@daily` is the whole schedule, so the command starts right after it.
     const scheduleLength = atoms[0].startsWith('@') ? 1 : 5;
+    if (atoms.length < scheduleLength) {
+      throw new Error(`Invalid crontab entry, expected at least ${scheduleLength} fields`);
+    }
     return {
       interval: CronExpressionParser.parse(atoms.slice(0, scheduleLength).join(' ')),
       command: atoms.slice(scheduleLength, atoms.length),

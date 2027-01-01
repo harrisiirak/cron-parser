@@ -217,4 +217,12 @@ describe('CronFileParser', () => {
       expect(Object.keys(result.errors)).toEqual(['@reboot /usr/bin/startup']);
     });
   });
+
+  test.each(['5', '15 10 * *'])('reports an entry with missing fields as an error: %s', (entry) => {
+    (fs.readFileSync as jest.Mock).mockReturnValueOnce(`${entry}\n0 0 * * *`);
+    const result = CronFileParser.parseFileSync('tests/crontab.example');
+
+    expect(result.expressions.map((expression) => expression.stringify())).toEqual(['0 0 * * *']);
+    expect(Object.keys(result.errors)).toEqual([entry]);
+  });
 });
