@@ -6,6 +6,7 @@ import type { CronFieldName, CronSyntaxFeature } from './CronSyntax.js';
  */
 const FEATURE_WORDS: Record<CronSyntaxFeature, string> = {
   secondsField: 'a seconds field',
+  yearField: 'a year field',
   missingFields: 'an expression with fewer than five fields',
   predefinedExpressions: 'a predefined expression',
   extraPredefinedExpressions: 'a predefined expression outside standard cron',

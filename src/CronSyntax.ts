@@ -5,6 +5,8 @@ import { isPlainObject } from './utils/object.js';
 export const CronSyntaxFeature = {
   /** a sixth field in front, for seconds */
   SecondsField: 'secondsField',
+  /** a seventh field at the end, for years; it has to be allowed by name */
+  YearField: 'yearField',
   /** fewer than five fields, or an empty expression; the missing ones are filled in */
   MissingFields: 'missingFields',
   /** the names Linux cron knows: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` */
@@ -40,7 +42,7 @@ export const CronSyntaxPreset = {
   Posix: 'posix',
   /** Linux cron: POSIX plus `PredefinedExpressions`, `MonthAndWeekdayNames`, `StepValues` and `SundayAsSeven` */
   Crontab: 'crontab',
-  /** what the parser accepts without a syntax option: every feature */
+  /** what the parser accepts without a syntax option: every feature but the year field */
   Default: 'default',
 } as const;
 
@@ -71,10 +73,11 @@ export type RawCronFields = {
   dayOfMonth: string;
   month: string;
   dayOfWeek: string;
+  year?: string;
 };
 
 /** The names of the fields, in the order in which the fields are checked. */
-const FIELD_NAMES = ['second', 'minute', 'hour', 'dayOfMonth', 'month', 'dayOfWeek'] as const;
+const FIELD_NAMES = ['second', 'minute', 'hour', 'dayOfMonth', 'month', 'dayOfWeek', 'year'] as const;
 
 /** The name of a field, as a syntax error gives it. */
 export type CronFieldName = (typeof FIELD_NAMES)[number];
@@ -104,7 +107,7 @@ const PRESETS = new Map<string, ReadonlySet<CronSyntaxFeature>>([
       CronSyntaxFeature.SundayAsSeven,
     ]),
   ],
-  [CronSyntaxPreset.Default, new Set(ALL_FEATURES)],
+  [CronSyntaxPreset.Default, new Set(ALL_FEATURES.filter((feature) => feature !== CronSyntaxFeature.YearField))],
 ]);
 
 /** The strings that `allow` and `deny` take. */
@@ -158,8 +161,8 @@ export class CronSyntax {
 
   /**
    * Checks the features of the whole expression. A predefined name is checked on its own. Otherwise the field count is
-   * checked, then the seconds field, then each field from second to day of week. The first feature that is used and not
-   * allowed throws, and names the field it was found in.
+   * checked, then whether a year and a seconds field are allowed, then each field from second to year. The first feature
+   * that is used and not allowed throws, and names the field it was found in.
    *
    * @param {RawCronExpression} rawExpression - The expression to check, split into its fields.
    * @returns {void}
@@ -182,11 +185,18 @@ export class CronSyntax {
     if (fieldCount < 5 && !this.allows(CronSyntaxFeature.MissingFields)) {
       throw new CronSyntaxError(CronSyntaxFeature.MissingFields, input);
     }
+    if (fields.year && !this.allows(CronSyntaxFeature.YearField)) {
+      throw new CronSyntaxError(CronSyntaxFeature.YearField, fields.year, 'year');
+    }
     if (hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
       throw new CronSyntaxError(CronSyntaxFeature.SecondsField, fields.second, 'second');
     }
     for (const field of FIELD_NAMES) {
       const text = fields[field];
+      // Only the year can be missing
+      if (!text) {
+        continue;
+      }
       const used = CronSyntax.#featuresOfField(field, text);
       const feature = ALL_FEATURES.find((candidate) => used.has(candidate) && !this.allows(candidate));
       if (feature !== undefined) {
