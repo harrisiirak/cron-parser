@@ -295,7 +295,7 @@ A feature can be given as the `CronSyntaxFeature` member or as its string. Both 
 | `MonthAndWeekdayNames`       | `monthAndWeekdayNames`       | `JAN`-`DEC` and `SUN`-`SAT`, in any case                                                                    | `0 0 * JAN MON-FRI`                              |
 | `StepValues`                 | `stepValues`                 | a step after `*`, `?` or a range                                                                            | `*/5 * * * *`, `10-40/10 * * * *`                |
 | `StepFromSingleValue`        | `stepFromSingleValue`        | a step after a single value, read as "from this value to the end"                                           | `5/10 * * * *`                                   |
-| `SundayAsSeven`              | `sundayAsSeven`              | `7` written in the day of week                                                                              | `0 0 * * 7`, `0 0 * * 5-7`                       |
+| `SundayAsSeven`              | `sundayAsSeven`              | `7` for Sunday in the day of week                                                                           | `0 0 * * 7`, `0 0 * * 5-7`                       |
 | `QuestionMark`               | `questionMark`               | `?` in place of `*`                                                                                         | `0 0 ? * 1`                                      |
 | `LastDay`                    | `lastDay`                    | `L` in the day of month, and a weekday followed by `L` in the day of week                                   | `0 0 L * *`, `0 0 * * 5L`                        |
 | `LastWeekday`                | `lastWeekday`                | `LW` in the day of month: the last weekday of the month                                                     | `0 0 LW * *`                                     |
@@ -352,7 +352,7 @@ CronExpressionParser.parse('0 0 12 * * *', { syntax: BACKEND });
 CronExpressionParser.parse('0 0 12 * * 1', { syntax: { extends: BACKEND, deny: ['sundayAsSeven'] } });
 ```
 
-An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported. A syntax error comes before an error about the time zone or the dates in the options.
+An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
 
 ```typescript
 import { CronExpressionParser, CronSyntaxError } from 'cron-parser';
@@ -369,7 +369,7 @@ try {
 }
 ```
 
-A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax check runs after the expression has parsed, so an expression that fails without the option fails with the same error when `syntax` is set. The one exception is the field count in [strict mode](#strict-mode), which is five instead of six when the syntax does not allow a seconds field.
+A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked before the fields are parsed, so a `CronSyntaxError` comes before an error about an invalid field, a time zone or a date. Only a wrong field count and an expression that is too long are reported before it. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
 
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 

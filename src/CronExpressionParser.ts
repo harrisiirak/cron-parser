@@ -1,6 +1,6 @@
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronExpression, CronExpressionOptions } from './CronExpression.js';
-import { CronSyntax, CronSyntaxFeature, type CronWrittenExpression } from './CronSyntax.js';
+import { CronSyntax, CronSyntaxFeature } from './CronSyntax.js';
 import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
@@ -77,7 +77,15 @@ export type RawCronFields = {
   dayOfWeek: string;
 };
 
-type ParsedRawFields = CronWrittenExpression & { expression: string };
+/** An expression split into its raw fields, before any of them is parsed. */
+export type RawCronExpression = {
+  fields: RawCronFields;
+  fieldCount: number; // counted before missing fields are filled in; 0 for an empty expression
+  hasSecondsField: boolean;
+  isPredefined: boolean;
+  input: string; // the expression given to parse(), trimmed
+  expression: string; // the expression the fields are read from: the input, or what it stands for
+};
 
 /**
  * Static class that parses a cron expression and returns a CronExpression object.
@@ -116,7 +124,10 @@ export class CronExpressionParser {
 
     // Without a seconds field in the syntax, strict mode takes five fields
     const minFieldsCount = syntax.allows(CronSyntaxFeature.SecondsField) ? 6 : 5;
-    const rawFields = CronExpressionParser.#getRawFields(expression, strict, minFieldsCount);
+    const rawExpression = CronExpressionParser.#getRawExpression(expression, strict, minFieldsCount);
+    syntax.check(rawExpression);
+
+    const rawFields = rawExpression.fields;
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
     const isWildcard = (value: string) => value === '*' || value === '?';
     if (strict && !isWildcard(rawFields.dayOfMonth) && !isWildcard(rawFields.dayOfWeek)) {
@@ -169,27 +180,26 @@ export class CronExpressionParser {
     ) as DayOfWeekRange[];
 
     const fields = new CronFieldCollection({
-      second: new CronSecond(second, { rawValue: rawFields.hasSecondsField ? rawFields.second : '' }),
+      second: new CronSecond(second, { rawValue: rawExpression.hasSecondsField ? rawFields.second : '' }),
       minute: new CronMinute(minute, { rawValue: rawFields.minute }),
       hour: new CronHour(hour, { rawValue: rawFields.hour }),
       dayOfMonth: CronDayOfMonth.fromMonth(month, dayOfMonth, { rawValue: rawFields.dayOfMonth }),
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
-    syntax.check(rawFields);
 
-    return new CronExpression(fields, { ...options, expression: rawFields.expression });
+    return new CronExpression(fields, { ...options, expression: rawExpression.expression });
   }
 
   /**
-   * Get the raw fields from a cron expression.
+   * Split a cron expression into its raw fields.
    * @param {string} expression - The cron expression to parse.
    * @param {boolean} strict - If true, will throw an error if the expression is empty or has fewer fields than `minFieldsCount`.
    * @param {number} minFieldsCount - The fewest fields strict mode accepts: six, or five when the syntax has no seconds field.
    * @private
-   * @returns {ParsedRawFields} The raw fields, with what the syntax check needs to know about the expression as it was written.
+   * @returns {RawCronExpression} The raw fields, with what the syntax check needs to know about the expression.
    */
-  static #getRawFields(expression: string, strict: boolean, minFieldsCount: number): ParsedRawFields {
+  static #getRawExpression(expression: string, strict: boolean, minFieldsCount: number): RawCronExpression {
     // The fields are read from the trimmed expression, so look up a predefined one the same way
     const trimmed = expression?.trim();
     const isPredefined = !!trimmed && Object.hasOwn(PredefinedExpressions, trimmed);
@@ -213,27 +223,20 @@ export class CronExpressionParser {
     // Seconds count as given only when the input itself had six fields:
     // not for the empty-expression default and not for @ aliases.
     const hasSecondsField = !!trimmed && !isPredefined && atoms.length === 6;
-    // Counted before the padding below, while the atoms are still the ones written
-    const writtenFieldCount = atoms.length;
+    // Counted before the missing fields are filled in below. An empty expression has none.
+    const fieldCount = trimmed ? atoms.length : 0;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
     }
     const [second, minute, hour, dayOfMonth, month, dayOfWeek] = atoms;
-    const text = trimmed ?? '';
     return {
-      second,
-      minute,
-      hour,
-      dayOfMonth,
-      month,
-      dayOfWeek,
+      fields: { second, minute, hour, dayOfMonth, month, dayOfWeek },
+      fieldCount,
       hasSecondsField,
+      isPredefined,
+      input: trimmed ?? '',
       expression,
-      text,
-      // An empty expression has no fields, and a predefined name stands for one
-      fieldCount: text ? (isPredefined ? 1 : writtenFieldCount) : 0,
-      predefined: isPredefined ? text : undefined,
     };
   }
 

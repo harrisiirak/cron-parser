@@ -1,4 +1,4 @@
-import type { RawCronFields } from './CronExpressionParser.js';
+import type { RawCronExpression, RawCronFields } from './CronExpressionParser.js';
 import { CronSyntaxError } from './CronSyntaxError.js';
 
 /** The parts of the cron syntax that an option can allow or refuse. */
@@ -17,7 +17,7 @@ export const CronSyntaxFeature = {
   StepValues: 'stepValues',
   /** a step after a single value, read as "from this value to the end" */
   StepFromSingleValue: 'stepFromSingleValue',
-  /** `7` written in the day of week */
+  /** `7` for Sunday in the day of week */
   SundayAsSeven: 'sundayAsSeven',
   /** `?` in place of `*` */
   QuestionMark: 'questionMark',
@@ -61,14 +61,6 @@ export type CronSyntaxDefinition =
     };
 
 export type CronSyntaxOption = CronSyntaxPreset | CronSyntaxDefinition;
-
-/** The raw fields, with what the syntax check needs to know about the expression as it was written. */
-export type CronWrittenExpression = RawCronFields & {
-  hasSecondsField: boolean;
-  text: string; // the trimmed expression as typed, '' when empty or missing
-  fieldCount: number; // the fields in text, 0 when empty or missing
-  predefined?: string; // the predefined name, when text is one
-};
 
 const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);
 const PRESETS = new Map<string, ReadonlySet<CronSyntaxFeature>>([
@@ -137,33 +129,34 @@ export class CronSyntax {
   /**
    * Checks the features of the whole expression. A predefined name is checked on its own. Otherwise the field count is
    * checked, then the seconds field, then each field from second to day of week. The first feature that is used and not
-   * allowed throws, and names the field it was found in.
+   * allowed throws, and names the field it was found in. Whether the fields are valid is not looked at.
    *
-   * @param {CronWrittenExpression} written - The expression as it was written.
+   * @param {RawCronExpression} rawExpression - The expression to check, split into its fields.
    * @returns {void}
    * @throws {CronSyntaxError} When the expression uses a feature this syntax does not allow.
    */
-  check(written: CronWrittenExpression): void {
-    if (written.predefined !== undefined) {
-      const feature = EXTRA_PREDEFINED_NAMES.has(written.predefined)
+  check(rawExpression: RawCronExpression): void {
+    const { fields, fieldCount, hasSecondsField, input, isPredefined } = rawExpression;
+    if (isPredefined) {
+      const feature = EXTRA_PREDEFINED_NAMES.has(input)
         ? CronSyntaxFeature.ExtraPredefinedExpressions
         : CronSyntaxFeature.PredefinedExpressions;
       if (!this.allows(feature)) {
-        throw new CronSyntaxError(feature, written.text);
+        throw new CronSyntaxError(feature, input);
       }
-      if (written.predefined === '@secondly' && !this.allows(CronSyntaxFeature.SecondsField)) {
-        throw new CronSyntaxError(CronSyntaxFeature.SecondsField, written.text);
+      if (input === '@secondly' && !this.allows(CronSyntaxFeature.SecondsField)) {
+        throw new CronSyntaxError(CronSyntaxFeature.SecondsField, input);
       }
       return;
     }
-    if (written.fieldCount < 5 && !this.allows(CronSyntaxFeature.MissingFields)) {
-      throw new CronSyntaxError(CronSyntaxFeature.MissingFields, written.text);
+    if (fieldCount < 5 && !this.allows(CronSyntaxFeature.MissingFields)) {
+      throw new CronSyntaxError(CronSyntaxFeature.MissingFields, input);
     }
-    if (written.hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
-      throw new CronSyntaxError(CronSyntaxFeature.SecondsField, written.second, 'second');
+    if (hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
+      throw new CronSyntaxError(CronSyntaxFeature.SecondsField, fields.second, 'second');
     }
     for (const field of CHECKED_FIELDS) {
-      const text = written[field];
+      const text = fields[field];
       const used = CronSyntax.#featuresOfField(field, text);
       const feature = ALL_FEATURES.find((candidate) => used.has(candidate) && !this.allows(candidate));
       if (feature !== undefined) {
@@ -173,10 +166,10 @@ export class CronSyntax {
   }
 
   /**
-   * Collects the features one written field uses. Its comma-separated items are read one by one.
+   * Collects the features one field uses. Its comma-separated items are read one by one.
    *
    * @param {keyof RawCronFields} field - The field the text belongs to.
-   * @param {string} text - The text of the field as written.
+   * @param {string} text - The raw text of the field.
    * @returns {Set<CronSyntaxFeature>} The features the field uses.
    * @private
    */
@@ -231,20 +224,20 @@ export class CronSyntax {
     } else if ((field === 'dayOfMonth' || isDayOfWeek) && body.includes('L')) {
       used.add(CronSyntaxFeature.LastDay);
     }
-    if (isDayOfWeek && CronSyntax.#hasWrittenSeven(body)) {
+    if (isDayOfWeek && CronSyntax.#hasSeven(body)) {
       used.add(CronSyntaxFeature.SundayAsSeven);
     }
   }
 
   /**
-   * Tells whether a day of week item has a 7 written in value position: the value before any step or trailing `L`, or
+   * Tells whether a day of week item has a 7 in value position: the value before any step or trailing `L`, or
    * either end of a range.
    *
    * @param {string} body - The item without its `#` part.
    * @returns {boolean} `true` when the value or one end of its range is the number 7.
    * @private
    */
-  static #hasWrittenSeven(body: string): boolean {
+  static #hasSeven(body: string): boolean {
     const value = body.split('/')[0].replace(/L$/, '');
     return value.split('-').some((part) => /^\d+$/.test(part) && Number(part) === 7);
   }
