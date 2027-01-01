@@ -6,9 +6,10 @@ import {
   CronMonth,
   CronDayOfWeek,
   CronField,
+  CronYear,
   SerializedCronField,
 } from './fields/index.js';
-import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange } from './fields/types.js';
+import { SixtyRange, HourRange, DayOfMonthRange, MonthRange, DayOfWeekRange, YearRange } from './fields/types.js';
 import { CronDescriber } from './CronDescriber.js';
 import { CronStringifier } from './CronStringifier.js';
 import { FieldRangeCompactor, type FieldRange, type FieldRangeValue } from './FieldRangeCompactor.js';
@@ -22,6 +23,7 @@ export type CronFields = {
   dayOfMonth: CronDayOfMonth;
   month: CronMonth;
   dayOfWeek: CronDayOfWeek;
+  year?: CronYear | undefined;
 };
 
 export type CronFieldOverride = {
@@ -31,6 +33,7 @@ export type CronFieldOverride = {
   dayOfMonth?: CronDayOfMonth | DayOfMonthRange[];
   month?: CronMonth | MonthRange[];
   dayOfWeek?: CronDayOfWeek | DayOfWeekRange[];
+  year?: CronYear | YearRange[] | null; // null removes the year
 };
 
 export type SerializedCronFields = {
@@ -40,6 +43,7 @@ export type SerializedCronFields = {
   dayOfMonth: SerializedCronField;
   month: SerializedCronField;
   dayOfWeek: SerializedCronField;
+  year?: SerializedCronField;
 };
 
 /**
@@ -53,11 +57,12 @@ export class CronFieldCollection {
   readonly #dayOfMonth: CronDayOfMonth;
   readonly #month: CronMonth;
   readonly #dayOfWeek: CronDayOfWeek;
+  readonly #year: CronYear | undefined;
 
   /**
    * Creates a new CronFieldCollection instance by partially overriding fields from an existing one.
    * @param {CronFieldCollection} base - The base CronFieldCollection to copy fields from
-   * @param {CronFieldOverride} fields - The fields to override, can be CronField instances or raw values
+   * @param {CronFieldOverride} fields - The fields to override, can be CronField instances or raw values. A `null` year removes the year.
    * @returns {CronFieldCollection} A new CronFieldCollection instance
    * @example
    * const base = new CronFieldCollection({
@@ -92,6 +97,14 @@ export class CronFieldCollection {
       });
     }
 
+    // Only the year can be missing, so it does not go through resolveField.
+    let year = base.year;
+    if (fields.year === null) {
+      year = undefined;
+    } else if (fields.year) {
+      year = fields.year instanceof CronYear ? fields.year : new CronYear(fields.year);
+    }
+
     return new CronFieldCollection({
       second: this.resolveField(CronSecond, base.second, fields.second),
       minute: this.resolveField(CronMinute, base.minute, fields.minute),
@@ -99,6 +112,7 @@ export class CronFieldCollection {
       dayOfMonth,
       month,
       dayOfWeek: this.resolveField(CronDayOfWeek, base.dayOfWeek, fields.dayOfWeek),
+      year,
     });
   }
 
@@ -145,7 +159,7 @@ export class CronFieldCollection {
    * console.log(cronFields.month.values); // [1]
    * console.log(cronFields.dayOfWeek.values); // [1, 2, 3, 4, 5]
    */
-  constructor({ second, minute, hour, dayOfMonth, month, dayOfWeek }: CronFields) {
+  constructor({ second, minute, hour, dayOfMonth, month, dayOfWeek, year }: CronFields) {
     if (!second) {
       throw new Error('Validation error, Field second is missing');
     }
@@ -183,6 +197,7 @@ export class CronFieldCollection {
     this.#month = month;
     this.#dayOfWeek = dayOfWeek;
     this.#dayOfMonth = dayOfMonth;
+    this.#year = year;
   }
 
   /**
@@ -234,6 +249,14 @@ export class CronFieldCollection {
   }
 
   /**
+   * Returns the year field, or undefined when the expression has none.
+   * @returns {CronYear | undefined}
+   */
+  get year(): CronYear | undefined {
+    return this.#year;
+  }
+
+  /**
    * Groups sorted field values into evenly stepped ranges.
    *
    * @param {readonly FieldRangeValue[]} input - The cron fields values
@@ -261,8 +284,10 @@ export class CronFieldCollection {
    * When omitted, the field count of the parsed input is kept: seconds are
    * included when the input had a seconds field. For hand-built fields
    * without a raw value, seconds are included unless they are exactly `[0]`.
-   * Pass `true` or `false` to force either form.
+   * Pass `true` or `false` to force either form. A year field is written last, and the seconds are written with it.
+   * Pass `false` to leave out the seconds and a wildcard year; a restricted year cannot be left out this way.
    * @returns {string} The formatted cron string
+   * @throws {Error} If `includeSeconds` is `false` and the year field is restricted.
    */
   stringify(includeSeconds?: boolean): string {
     return new CronStringifier(this).stringify(includeSeconds);
@@ -284,7 +309,7 @@ export class CronFieldCollection {
    * @returns {SerializedCronFields} An object containing the cron field values
    */
   serialize(): SerializedCronFields {
-    return {
+    const serialized: SerializedCronFields = {
       second: this.#second.serialize(),
       minute: this.#minute.serialize(),
       hour: this.#hour.serialize(),
@@ -292,5 +317,9 @@ export class CronFieldCollection {
       month: this.#month.serialize(),
       dayOfWeek: this.#dayOfWeek.serialize(),
     };
+    if (this.#year) {
+      serialized.year = this.#year.serialize();
+    }
+    return serialized;
   }
 }

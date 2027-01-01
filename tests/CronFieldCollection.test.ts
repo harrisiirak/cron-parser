@@ -14,6 +14,7 @@ import {
   DayOfMonthRange,
   HourRange,
   SixtyRange,
+  CronYear,
 } from '../src/fields/index.js';
 
 describe('CronFieldCollection', () => {
@@ -164,6 +165,16 @@ describe('CronFieldCollection', () => {
       expect(cronFields.dayOfMonth.serialize()).toEqual({
         values: [15],
         wildcard: false,
+      });
+    });
+
+    test('should serialize the year only when there is one', () => {
+      const { fields } = CronExpressionParser.parse('0 0 12 25 12 *');
+
+      expect(fields.serialize()).not.toHaveProperty('year');
+      expect(CronFieldCollection.from(fields, { year: [2027] }).serialize().year).toEqual({
+        wildcard: false,
+        values: [2027],
       });
     });
   });
@@ -602,6 +613,34 @@ describe('CronFieldCollection', () => {
       expect(result.hour.values).toEqual([12, 15, 18]);
       expect(result.minute).not.toBe(base.minute);
       expect(result.minute.values).toEqual([0, 15, 30, 45]);
+    });
+
+    test('should create the year from raw values', () => {
+      expect(CronFieldCollection.from(base, { year: [2027] }).year?.values).toEqual([2027]);
+    });
+
+    test('should use a provided CronYear instance', () => {
+      const year = new CronYear([2027]);
+
+      expect(CronFieldCollection.from(base, { year }).year).toBe(year);
+    });
+
+    test('should keep the base year when another field is overridden', () => {
+      const withYear = CronFieldCollection.from(base, { year: [2027] });
+
+      expect(CronFieldCollection.from(withYear, { month: [1] }).year?.values).toEqual([2027]);
+    });
+
+    test('should remove the base year when the override is null', () => {
+      const withYear = CronFieldCollection.from(base, { year: [2027] });
+
+      expect(CronFieldCollection.from(withYear, { year: null }).year).toBeUndefined();
+    });
+
+    test('should keep the base year when the override is undefined', () => {
+      const withYear = CronFieldCollection.from(base, { year: [2027] });
+
+      expect(CronFieldCollection.from(withYear, { year: undefined }).year?.values).toEqual([2027]);
     });
   });
 });
