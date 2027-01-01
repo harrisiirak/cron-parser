@@ -33,6 +33,8 @@ npm install cron-parser
 └────────────────────────── second (0-59, optional)
 ```
 
+A seventh field, the year, is off by default. See [Year Field](#year-field).
+
 ### Special Characters
 
 | Character | Description               | Example                                                                |
@@ -69,14 +71,15 @@ When stringifying fields with an nth occurrence, a whole week is written as `*#n
 
 ### Field Values
 
-| Field        | Values | Special Characters              | Aliases                        |
-| ------------ | ------ | ------------------------------- | ------------------------------ |
-| second       | 0-59   | `*` `?` `,` `-` `/` `H`         |                                |
-| minute       | 0-59   | `*` `?` `,` `-` `/` `H`         |                                |
-| hour         | 0-23   | `*` `?` `,` `-` `/` `H`         |                                |
-| day of month | 1-31   | `*` `?` `,` `-` `/` `H` `L`     |                                |
-| month        | 1-12   | `*` `?` `,` `-` `/` `H`         | `JAN`-`DEC`                    |
-| day of week  | 0-7    | `*` `?` `,` `-` `/` `H` `L` `#` | `SUN`-`SAT` (0 or 7 is Sunday) |
+| Field              | Values    | Special Characters              | Aliases                        |
+| ------------------ | --------- | ------------------------------- | ------------------------------ |
+| second             | 0-59      | `*` `?` `,` `-` `/` `H`         |                                |
+| minute             | 0-59      | `*` `?` `,` `-` `/` `H`         |                                |
+| hour               | 0-23      | `*` `?` `,` `-` `/` `H`         |                                |
+| day of month       | 1-31      | `*` `?` `,` `-` `/` `H` `L`     |                                |
+| month              | 1-12      | `*` `?` `,` `-` `/` `H`         | `JAN`-`DEC`                    |
+| day of week        | 0-7       | `*` `?` `,` `-` `/` `H` `L` `#` | `SUN`-`SAT` (0 or 7 is Sunday) |
+| year (`yearField`) | 1970-2199 | `*` `,` `-` `/`                 |                                |
 
 In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SUN` and `7-SUN` both select only Sunday.
 
@@ -228,7 +231,7 @@ In several implementations of CRON, it's ambiguous to specify both the Day Of Mo
 To resolve this ambiguity, you can activate the strict mode of the library. When strict mode is enabled, the library enforces several validation rules:
 
 1. **Day Of Month and Day Of Week**: Prevents the simultaneous setting of both Day Of Month and Day Of Week fields
-2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week), or 5 fields when the `syntax` option does not allow a seconds field (see [Restricting Syntax](#restricting-syntax)). A predefined expression such as `@daily` passes, because it stands for all 6 fields.
+2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week), or 5 fields when the `syntax` option does not allow a seconds field (see [Restricting Syntax](#restricting-syntax)). When the syntax allows `yearField`, the expression may have a seventh field, the year, after those six. A predefined expression such as `@daily` passes, because it stands for all 6 fields.
 3. **Non-empty Expression**: Rejects empty expressions that would otherwise default to '0 \* \* \* \* \*'
 4. **Usable Hashed Range and Step**: Rejects a hash the field cannot satisfy - a range reaching outside the field, such as `H(0-5)` in day of month, or a step wider than the range it applies to, such as `H(1-5)/10` (see [Hash support](#hash-support))
 
@@ -270,7 +273,7 @@ try {
 
 ### Restricting Syntax
 
-The `syntax` option makes `parse()` accept only part of the cron syntax and throw for everything else. A form that previews run times for a backend that takes plain cron can use `syntax: 'posix'` to reject `@weekly`, a seconds field or `5L`, which that backend would refuse. Without the option, every syntax is accepted.
+The `syntax` option makes `parse()` accept only part of the cron syntax and throw for everything else. A form that previews run times for a backend that takes plain cron can use `syntax: 'posix'` to reject `@weekly`, a seconds field or `5L`, which that backend would refuse. Leaving the option out is the same as `default`, which accepts everything except a year field. A year needs the `yearField` feature (see [Year Field](#year-field)).
 
 A preset is one name for a common syntax:
 
@@ -278,17 +281,18 @@ A preset is one name for a common syntax:
 | ------------------------- | --------- | ------------------------------------------------------------------------------ |
 | `Posix`                   | `posix`   | none                                                                           |
 | `Crontab`                 | `crontab` | `predefinedExpressions`, `monthAndWeekdayNames`, `stepValues`, `sundayAsSeven` |
-| `Default`                 | `default` | every feature                                                                  |
+| `Default`                 | `default` | every feature but the year field                                               |
 
 `posix` allows no feature, so it is the POSIX minimum: exactly five fields holding numbers, `*`, lists with `,` and ranges with `-`, and a day of week from 0 to 6.
 
-`default` accepts what the parser accepts without the option, so it is the base to extend with `deny`.
+`default` accepts what the parser accepts without the option, which is every feature but the year field, so it is the base to extend with `deny`.
 
 A feature can be given as the `CronSyntaxFeature` member or as its string. Both mean the same, and the same goes for the presets:
 
 | `CronSyntaxFeature` member   | String                       | Accepts                                                                                                     | Example                                          |
 | ---------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `SecondsField`               | `secondsField`               | a sixth field in front, for seconds                                                                         | `0 0 12 * * *`                                   |
+| `YearField`                  | `yearField`                  | a seventh field at the end, for years; it has to be allowed by name                                         | `0 0 12 25 12 * 2027`                            |
 | `MissingFields`              | `missingFields`              | fewer than five fields, or an empty expression; the missing ones are filled in                              | `0 12 * *`, `''`                                 |
 | `PredefinedExpressions`      | `predefinedExpressions`      | the names Linux cron knows: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` | `@daily`                                         |
 | `ExtraPredefinedExpressions` | `extraPredefinedExpressions` | the names only this library knows: `@minutely`, `@secondly`, `@weekdays`, `@weekends`                       | `@weekdays`                                      |
@@ -354,6 +358,8 @@ CronExpressionParser.parse('0 0 12 * * 1', { syntax: { extends: BACKEND, deny: [
 
 An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
 
+A year that the syntax does not allow is reported before the other features that are not allowed, as `yearField` in the field `year`, even when it is not a valid year. The same happens without the `syntax` option, because that is `default`. More than seven fields throw a plain `Error`, `Invalid cron expression, too many fields`.
+
 ```typescript
 import { CronExpressionParser, CronSyntaxError } from 'cron-parser';
 
@@ -369,7 +375,7 @@ try {
 }
 ```
 
-A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked after the fields are parsed, so an invalid expression gives its own error first. A `CronSyntaxError` comes before an error about a time zone or a date. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
+A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked after the fields are parsed, so an invalid expression gives its own error first. Only a year that the syntax does not allow is not parsed. A `CronSyntaxError` comes before an error about a time zone or a date. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
 
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 
@@ -390,6 +396,36 @@ CronExpressionParser.parse('0,15,30,45 * * * *', { syntax: 'posix' }).stringify(
 ```
 
 Fields built without the parser are not checked, such as the ones made with `CronFieldCollection.from`, because there is no text to check.
+
+#### Year Field
+
+A seventh field at the end holds the years that a schedule runs in. It is off by default, so seven fields are rejected unless the `syntax` option allows `yearField`. A year needs the seconds field too, so the syntax also has to allow `secondsField`, as `default` does. The years are 1970 to 2199.
+
+This example allows the year on top of `default`. It runs at noon every day, in 2027 only:
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+const interval = CronExpressionParser.parse('0 0 12 * * * 2027', {
+  currentDate: '2027-12-31T00:00:00Z',
+  tz: 'UTC',
+  syntax: { extends: 'default', allow: ['yearField'] },
+});
+
+console.log(interval.next().toISOString()); // 2027-12-31T12:00:00.000Z, the last run
+console.log(interval.hasNext()); // false, no year is left
+// interval.next() now throws "Out of the time span range"
+```
+
+When no year is left, `hasNext()` is false and `next()` throws `Out of the time span range`, the same error as after `endDate`.
+
+A year of `*` restricts nothing, so such a schedule also runs before 1970 and after 2199.
+
+A year of `1970-2199` or `*/1` is not the same as `*`: it names only the years 1970 to 2199, so no run comes after 2199 or before 1970.
+
+`stringify()` writes the year, and the seconds with it. `stringify(false)` leaves out the seconds and a `*` year, but it throws for a restricted year, because that year cannot be left out.
+
+`fields.year` is a `CronYear` when the expression has a year, and `undefined` when it has none. `CronFieldCollection.from(fields, { year: null })` makes a copy of the fields without the year.
 
 ### Last Day of Month/Week Support
 
