@@ -1,4 +1,3 @@
-import type { RawCronExpression, RawCronFields } from './CronExpressionParser.js';
 import { CronSyntaxError } from './CronSyntaxError.js';
 import { isPlainObject } from './utils/object.js';
 
@@ -63,6 +62,26 @@ export type CronSyntaxDefinition =
 
 /** What the `syntax` option takes: the name of a preset, or a definition. */
 export type CronSyntaxOption = CronSyntaxPreset | CronSyntaxDefinition;
+
+/** The text of each field, before it is parsed. */
+export type RawCronFields = {
+  second: string;
+  minute: string;
+  hour: string;
+  dayOfMonth: string;
+  month: string;
+  dayOfWeek: string;
+};
+
+/** An expression split into its raw fields, before any of them is parsed. */
+export type RawCronExpression = {
+  fields: RawCronFields;
+  fieldCount: number; // counted before missing fields are filled in; 0 for an empty expression
+  hasSecondsField: boolean;
+  isPredefined: boolean;
+  input: string; // the expression given to parse(), trimmed
+  source: string; // the text the fields are read from: the expression as given, or what it stands for
+};
 
 /** Every feature, in the order in which a field is checked for them. */
 const ALL_FEATURES: readonly CronSyntaxFeature[] = Object.values(CronSyntaxFeature);

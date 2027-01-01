@@ -1,5 +1,4 @@
-import type { RawCronFields } from './CronExpressionParser.js';
-import type { CronSyntaxFeature } from './CronSyntax.js';
+import type { CronSyntaxFeature, RawCronFields } from './CronSyntax.js';
 
 /**
  * The words that name each feature in a syntax error message. The keys are plain strings, not taken from CronSyntaxFeature,

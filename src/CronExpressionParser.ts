@@ -1,6 +1,6 @@
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronExpression, CronExpressionOptions } from './CronExpression.js';
-import { CronSyntax, CronSyntaxFeature } from './CronSyntax.js';
+import { CronSyntax, CronSyntaxFeature, type RawCronExpression } from './CronSyntax.js';
 import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
@@ -67,25 +67,6 @@ export enum DayOfWeek {
   fri = 5,
   sat = 6,
 }
-
-export type RawCronFields = {
-  second: string;
-  minute: string;
-  hour: string;
-  dayOfMonth: string;
-  month: string;
-  dayOfWeek: string;
-};
-
-/** An expression split into its raw fields, before any of them is parsed. */
-export type RawCronExpression = {
-  fields: RawCronFields;
-  fieldCount: number; // counted before missing fields are filled in; 0 for an empty expression
-  hasSecondsField: boolean;
-  isPredefined: boolean;
-  input: string; // the expression given to parse(), trimmed
-  source: string; // the text the fields are read from: the expression as given, or what it stands for
-};
 
 /**
  * Static class that parses a cron expression and returns a CronExpression object.
