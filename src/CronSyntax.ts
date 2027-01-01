@@ -129,7 +129,7 @@ export class CronSyntax {
   /**
    * Checks the features of the whole expression. A predefined name is checked on its own. Otherwise the field count is
    * checked, then the seconds field, then each field from second to day of week. The first feature that is used and not
-   * allowed throws, and names the field it was found in. Whether the fields are valid is not looked at.
+   * allowed throws, and names the field it was found in.
    *
    * @param {RawCronExpression} rawExpression - The expression to check, split into its fields.
    * @returns {void}

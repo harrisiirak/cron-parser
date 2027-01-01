@@ -369,7 +369,7 @@ try {
 }
 ```
 
-A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked before the fields are parsed, so a `CronSyntaxError` comes before an error about an invalid field, a time zone or a date. Only a wrong field count and an expression that is too long are reported before it. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
+A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked after the fields are parsed, so an invalid expression gives its own error first. A `CronSyntaxError` comes before an error about a time zone or a date. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
 
 `crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
 

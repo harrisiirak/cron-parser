@@ -527,15 +527,15 @@ describe('the order of errors', () => {
     );
   });
 
-  test('a syntax error is reported before an invalid field', () => {
+  test('an invalid field is reported before a syntax error', () => {
     expect(() => CronExpressionParser.parse('0 0 0 * * 8', { syntax: 'posix' })).toThrow(
-      'Syntax error, a seconds field is not allowed in the second field, got value: 0',
+      'Constraint error, got value 8 expected range 0-7',
     );
   });
 
-  test('a syntax error is reported before both day fields in strict mode', () => {
+  test('a strict error is reported before a syntax error', () => {
     expect(() => CronExpressionParser.parse('0 0 0 1 * 1', { strict: true, syntax: 'posix' })).toThrow(
-      'Syntax error, a seconds field is not allowed in the second field, got value: 0',
+      'Cannot use both dayOfMonth and dayOfWeek together in strict mode!',
     );
   });
 

@@ -125,8 +125,6 @@ export class CronExpressionParser {
     // Without a seconds field in the syntax, strict mode takes five fields
     const minFieldsCount = syntax.allows(CronSyntaxFeature.SecondsField) ? 6 : 5;
     const rawExpression = CronExpressionParser.#getRawExpression(expression, strict, minFieldsCount);
-    syntax.check(rawExpression);
-
     const rawFields = rawExpression.fields;
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
     const isWildcard = (value: string) => value === '*' || value === '?';
@@ -187,6 +185,7 @@ export class CronExpressionParser {
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
+    syntax.check(rawExpression);
 
     return new CronExpression(fields, { ...options, expression: rawExpression.source });
   }
