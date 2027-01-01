@@ -20,6 +20,16 @@ describe('CronField', () => {
       expect(dayOfWeekField.isWildcard).toBeTruthy();
     });
 
+    test('should treat an nth weekday as restricted unless explicitly overridden', () => {
+      const values: DayOfWeekRange[] = [0, 1, 2, 3, 4, 5, 6, 7];
+      const field = new CronDayOfWeek(values, { nthDayOfWeek: 2 });
+
+      expect(field.isWildcard).toBe(false);
+      expect(field.serialize().wildcard).toBe(false);
+      expect(new CronDayOfWeek(values, { nthDayOfWeek: 2, wildcard: true }).isWildcard).toBe(true);
+      expect(new CronDayOfWeek(values, { nthDayOfWeek: 0 }).isWildcard).toBe(true);
+    });
+
     test('should detect wildcard based options override', () => {
       const dayOfWeekField = new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { rawValue: '', wildcard: true });
       expect(dayOfWeekField.isWildcard).toBeTruthy();
