@@ -1,3 +1,4 @@
+import { CronYear } from './fields/index.js';
 import type { FieldRange } from './FieldRangeCompactor.js';
 import { joinList, toOrdinal } from './utils/text.js';
 
@@ -182,6 +183,29 @@ export class MonthUnit extends FieldUnit {
    * Returns the month names unchanged.
    *
    * @param {string} text - Text of the months.
+   * @returns {string} The same text.
+   * @protected
+   */
+  protected override withName(text: string): string {
+    return text;
+  }
+}
+
+/**
+ * Year unit, which shows the years as numbers and does not need the word "year" in front of them.
+ */
+export class YearUnit extends FieldUnit {
+  /**
+   * Creates the year unit. It has no size, so a full set of years still names its first and last year.
+   */
+  constructor() {
+    super('year', CronYear.min);
+  }
+
+  /**
+   * Returns the years unchanged.
+   *
+   * @param {string} text - Text of the years.
    * @returns {string} The same text.
    * @protected
    */

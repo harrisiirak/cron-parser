@@ -1,7 +1,7 @@
 import type { CronFields } from './CronFieldCollection.js';
 import { CronMonth } from './fields/index.js';
 import { FieldRangeCompactor } from './FieldRangeCompactor.js';
-import { FieldUnit, MonthUnit, type FieldEntry } from './FieldUnit.js';
+import { FieldUnit, MonthUnit, YearUnit, type FieldEntry } from './FieldUnit.js';
 import { joinList, toOrdinal } from './utils/text.js';
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -21,6 +21,9 @@ const DAY_OF_MONTH = new FieldUnit('day-of-month', 1);
 /** The months of a year, shown by name. */
 const MONTH = new MonthUnit();
 
+/** The years, shown as plain numbers. */
+const YEAR = new YearUnit();
+
 /**
  * Describes parsed cron fields in one English sentence with a 24-hour clock.
  */
@@ -37,12 +40,12 @@ export class CronDescriber {
   }
 
   /**
-   * Builds the sentence from the time, day, and month parts, leaving out parts that do not restrict anything.
+   * Builds the sentence from the time, day, month, and year parts, leaving out parts that do not restrict anything.
    *
    * @returns {string} The sentence, such as `At 04:05 on Monday in August.`
    */
   describe(): string {
-    const parts = [this.#describeTime(), this.#describeDays(), this.#describeMonths()];
+    const parts = [this.#describeTime(), this.#describeDays(), this.#describeMonths(), this.#describeYears()];
     return `At ${parts.filter((part) => part !== '').join(' ')}.`;
   }
 
@@ -113,6 +116,17 @@ export class CronDescriber {
   #describeMonths(): string {
     const months = this.#fields.month.values;
     return MONTH.isFull(months) ? '' : `in ${this.#describeValues(months, MONTH)}`;
+  }
+
+  /**
+   * Describes the year field. A wildcard year, or a schedule without a year field, adds nothing.
+   *
+   * @returns {string} The years, such as `in 2027 and 2029`, or an empty string.
+   * @private
+   */
+  #describeYears(): string {
+    const year = this.#fields.year;
+    return year && !year.isWildcard ? `in ${this.#describeValues(year.values, YEAR)}` : '';
   }
 
   /**
