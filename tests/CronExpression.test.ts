@@ -312,6 +312,19 @@ describe('CronExpression', () => {
       expect(nextDate.toISOString()).toBe('2022-01-02T00:00:00.000Z');
     });
 
+    test('reset with an explicit date applies the same bounds as construction', () => {
+      const options = { startDate: '2022-01-01T00:00:00Z', endDate: '2022-01-10T00:00:00Z' };
+      const expression = new CronExpression(fields, options);
+
+      expression.reset(new Date('2021-12-01T00:00:00Z'));
+      expect(expression.next().toISOString()).toBe('2022-01-02T00:00:00.000Z');
+      expression.reset(new Date('2022-02-01T00:00:00Z'));
+      expect(expression.prev().toISOString()).toBe('2022-01-09T00:00:00.000Z');
+
+      expression.reset();
+      expect(expression.next().toISOString()).toBe('2022-01-02T00:00:00.000Z');
+    });
+
     test('should clamp currentDate to startDate when currentDate is before startDate', () => {
       const cronExpression = new CronExpression(fields, {
         currentDate: '2021-01-01T00:00:00Z',

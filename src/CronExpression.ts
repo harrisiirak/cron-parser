@@ -54,14 +54,7 @@ export class CronExpression {
     this.#endDate = options.endDate != null ? new CronDate(options.endDate, this.#tz) : null;
 
     // Without a currentDate or startDate this is the current time, which the range limits as well
-    let initialDate = new CronDate(options.currentDate ?? options.startDate, this.#tz);
-    if (this.#startDate && initialDate.getTime() < this.#startDate.getTime()) {
-      initialDate = this.#startDate;
-    } else if (this.#endDate && initialDate.getTime() > this.#endDate.getTime()) {
-      initialDate = this.#endDate;
-    }
-
-    this.#initialDate = initialDate;
+    this.#initialDate = this.#clampDate(new CronDate(options.currentDate ?? options.startDate, this.#tz));
     this.#currentDate = this.#initialDate;
     this.#fields = fields;
   }
@@ -320,6 +313,16 @@ export class CronExpression {
     return items;
   }
 
+  #clampDate(date: CronDate): CronDate {
+    if (this.#startDate && date.getTime() < this.#startDate.getTime()) {
+      return this.#startDate;
+    }
+    if (this.#endDate && date.getTime() > this.#endDate.getTime()) {
+      return this.#endDate;
+    }
+    return date;
+  }
+
   /**
    * Reset the iterator to a new date or its initial date after applying the configured range.
    * @param {Date | CronDate} [newDate] - Optional new date to reset to. If not provided, it will reset to the initial date.
@@ -327,7 +330,7 @@ export class CronExpression {
    * @public
    */
   reset(newDate?: Date | CronDate): void {
-    this.#currentDate = newDate ? new CronDate(newDate, this.#tz) : this.#initialDate;
+    this.#currentDate = newDate ? this.#clampDate(new CronDate(newDate, this.#tz)) : this.#initialDate;
   }
 
   /**

@@ -155,7 +155,7 @@ const options = {
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
 
-**Automatic clamping**: If `currentDate` is outside the bounds defined by `startDate` and `endDate`, it will be automatically adjusted:
+**Automatic clamping**: If `currentDate` or a date passed to `reset(date)` is outside the bounds defined by `startDate` and `endDate`, it will be automatically adjusted:
 
 ```typescript
 const options = {
