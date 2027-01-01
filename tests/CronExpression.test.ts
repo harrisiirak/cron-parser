@@ -847,11 +847,7 @@ describe('CronExpression', () => {
         date = CronExpressionParser.parse(expression, { currentDate: date, tz: 'America/Nuuk' }).next().toDate();
         results.push(date.toISOString());
       }
-      expect(results).toEqual([
-        '2024-03-30T14:00:00.000Z',
-        '2024-03-31T13:00:00.000Z',
-        '2024-04-01T13:00:00.000Z',
-      ]);
+      expect(results).toEqual(['2024-03-30T14:00:00.000Z', '2024-03-31T13:00:00.000Z', '2024-04-01T13:00:00.000Z']);
     });
   });
 
@@ -994,5 +990,23 @@ describe('CronExpression', () => {
       const utcNext = utc.next().toDate();
       expect(romeNext.toISOString()).not.toBe(utcNext.toISOString());
     });
+  });
+
+  describe('changing direction', () => {
+    test('does not skip an hour after going back to the start of it', () => {
+      const interval = CronExpressionParser.parse('* 0 12 * * *', { currentDate: '2025-01-01T12:00:00Z', tz: 'UTC' });
+
+      expect(interval.next().toISOString()).toBe('2025-01-01T12:00:01.000Z');
+      expect(interval.prev().toISOString()).toBe('2025-01-01T12:00:00.000Z');
+      expect(interval.next().toISOString()).toBe('2025-01-01T12:00:01.000Z');
+    });
+  });
+});
+
+describe('CronExpression half hour offset fall back', () => {
+  test('does not return a time before the current date', () => {
+    const interval = CronExpressionParser.parse('0 2 * * *', { currentDate: '2026-04-04T13:00:00Z', tz: 'Pacific/Chatham' });
+
+    expect(interval.next().toISOString()).toBe('2026-04-05T13:15:00.000Z');
   });
 });
