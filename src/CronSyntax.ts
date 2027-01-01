@@ -73,6 +73,12 @@ export type RawCronFields = {
   dayOfWeek: string;
 };
 
+/** The names of the fields, in the order in which the fields are checked. */
+const FIELD_NAMES = ['second', 'minute', 'hour', 'dayOfMonth', 'month', 'dayOfWeek'] as const;
+
+/** The name of a field, as a syntax error gives it. */
+export type CronFieldName = (typeof FIELD_NAMES)[number];
+
 /** An expression split into its raw fields, before any of them is parsed. */
 export type RawCronExpression = {
   fields: RawCronFields;
@@ -109,16 +115,6 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set(['extends', 'allow', 'deny'
 
 /** The predefined names that only this library knows. Linux cron knows the others. */
 const EXTRA_PREDEFINED_NAMES: ReadonlySet<string> = new Set(['@minutely', '@secondly', '@weekdays', '@weekends']);
-
-/** The fields that are checked, in this order. */
-const CHECKED_FIELDS: ReadonlyArray<keyof RawCronFields> = [
-  'second',
-  'minute',
-  'hour',
-  'dayOfMonth',
-  'month',
-  'dayOfWeek',
-];
 
 /** Finds a month or weekday name, such as `JAN`, in a field that has been parsed. */
 const NAME_PATTERN = /[A-Za-z]{3}/;
@@ -189,7 +185,7 @@ export class CronSyntax {
     if (hasSecondsField && !this.allows(CronSyntaxFeature.SecondsField)) {
       throw new CronSyntaxError(CronSyntaxFeature.SecondsField, fields.second, 'second');
     }
-    for (const field of CHECKED_FIELDS) {
+    for (const field of FIELD_NAMES) {
       const text = fields[field];
       const used = CronSyntax.#featuresOfField(field, text);
       const feature = ALL_FEATURES.find((candidate) => used.has(candidate) && !this.allows(candidate));
@@ -202,12 +198,12 @@ export class CronSyntax {
   /**
    * Collects the features one field uses. Its comma-separated items are read one by one.
    *
-   * @param {keyof RawCronFields} field - The field the text belongs to.
+   * @param {CronFieldName} field - The field the text belongs to.
    * @param {string} text - The raw text of the field.
    * @returns {Set<CronSyntaxFeature>} The features the field uses.
    * @private
    */
-  static #featuresOfField(field: keyof RawCronFields, text: string): Set<CronSyntaxFeature> {
+  static #featuresOfField(field: CronFieldName, text: string): Set<CronSyntaxFeature> {
     const used = new Set<CronSyntaxFeature>();
     for (const item of text.split(',')) {
       CronSyntax.#addItemFeatures(field, item, used);
@@ -220,13 +216,13 @@ export class CronSyntax {
    * read on its own. An item starting with `H` is a hashed value, and a name in its brackets is read as a month or
    * weekday name. Nothing else in it is looked for.
    *
-   * @param {keyof RawCronFields} field - The field the item belongs to.
+   * @param {CronFieldName} field - The field the item belongs to.
    * @param {string} item - One comma-separated item of the field.
    * @param {Set<CronSyntaxFeature>} used - The set the features are added to.
    * @returns {void}
    * @private
    */
-  static #addItemFeatures(field: keyof RawCronFields, item: string, used: Set<CronSyntaxFeature>): void {
+  static #addItemFeatures(field: CronFieldName, item: string, used: Set<CronSyntaxFeature>): void {
     const isDayOfWeek = field === 'dayOfWeek';
     let body = item;
     if (isDayOfWeek && item.includes('#')) {
