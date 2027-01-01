@@ -1,6 +1,6 @@
 import { CronDate, DateMathOp, TimeUnit } from './CronDate.js';
 import { CronFieldCollection } from './CronFieldCollection.js';
-import { CronFieldType, HourRange, MonthRange, SixtyRange } from './fields/index.js';
+import { CronFieldType, type CronYear, HourRange, MonthRange, SixtyRange } from './fields/index.js';
 import type { CronSyntaxOption } from './CronSyntax.js';
 
 export type CronExpressionOptions = {
@@ -25,9 +25,9 @@ export const TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE = 'Out of the time span range
 export const LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE = 'Invalid expression, loop limit exceeded';
 
 /**
- * Cron iteration loop safety limit
+ * Cron iteration loop safety limit, enough to find a rare day in a long list of years
  */
-const LOOP_LIMIT = 10000;
+const LOOP_LIMIT = 20000;
 
 /**
  * Class representing a Cron expression.
@@ -176,6 +176,14 @@ export class CronExpression {
     this.#stepToNextMinute(currentDate, dateMathVerb, reverse);
   }
 
+  /**
+   * Does the move of `#moveToNextMinute()`, without a check for a repeated hour.
+   *
+   * @param {CronDate} currentDate - Mutable date being iterated
+   * @param {DateMathOp} dateMathVerb - Add/Subtract depending on direction
+   * @param {boolean} reverse - When true, iterating backwards
+   * @private
+   */
   #stepToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
     const minutes = this.#fields.minute.values as number[];
     const seconds = this.#fields.second.values as number[];
@@ -193,6 +201,29 @@ export class CronExpression {
     currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
     currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
     currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
+  }
+
+  /**
+   * Moves the date to the first second of the next allowed year, or to the last second of the previous one.
+   *
+   * @param {CronDate} currentDate - Mutable date being iterated
+   * @param {DateMathOp} dateMathVerb - Add/Subtract depending on direction
+   * @param {boolean} reverse - When true, iterating backwards
+   * @throws {Error} When no allowed year is left in that direction
+   * @private
+   */
+  #moveToNextYear(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
+    const year = (this.#fields.year as CronYear).findNearestValue(currentDate.getFullYear(), reverse);
+    if (year === null) {
+      throw new Error(TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE);
+    }
+
+    // Go to the month before the year (or after it, in reverse), then take the usual month step.
+    // The day is set first, because a time zone can skip 31 December.
+    currentDate.setDate(1);
+    currentDate.setMonth(reverse ? 0 : 11);
+    currentDate.setFullYear(reverse ? year + 1 : year - 1);
+    currentDate.applyDateOperation(dateMathVerb, TimeUnit.Month, this.#fields.hour.values.length);
   }
 
   /**
@@ -337,8 +368,10 @@ export class CronExpression {
    * When omitted, the field count of the parsed input is kept: seconds are
    * included when the input had a seconds field. For hand-built fields
    * without a raw value, seconds are included unless they are exactly `[0]`.
-   * Pass `true` or `false` to force either form.
+   * Pass `true` or `false` to force either form. A year field is written last, and the seconds are written with it.
+   * Pass `false` to leave out the seconds and a wildcard year; a restricted year cannot be left out this way.
    * @returns {string} - The string representation of the cron expression.
+   * @throws {Error} If `includeSeconds` is `false` and the year field is restricted.
    * @memberof CronExpression
    * @public
    */
@@ -370,7 +403,8 @@ export class CronExpression {
       !second.values.includes(<SixtyRange>dt.getSeconds()) ||
       !minute.values.includes(<SixtyRange>dt.getMinutes()) ||
       !hour.values.includes(<HourRange>dt.getHours()) ||
-      !month.values.includes(<MonthRange>(dt.getMonth() + 1))
+      !month.values.includes(<MonthRange>(dt.getMonth() + 1)) ||
+      !this.#matchYear(dt)
     ) {
       return false;
     }
@@ -391,6 +425,18 @@ export class CronExpression {
   toString(): string {
     /* istanbul ignore next - should be impossible under normal use to trigger the or branch */
     return this.#options.expression || this.stringify(true);
+  }
+
+  /**
+   * Determines if the year of the given date is allowed. Every year is when there is no year field or it is a wildcard.
+   *
+   * @param {CronDate} currentDate - The date to check
+   * @returns {boolean} True when the year is allowed
+   * @private
+   */
+  #matchYear(currentDate: CronDate): boolean {
+    const { year } = this.#fields;
+    return !year || year.isWildcard || CronExpression.#matchSchedule(currentDate.getFullYear(), year.values);
   }
 
   /**
@@ -546,6 +592,7 @@ export class CronExpression {
    *
    * @param {boolean} [reverse=false] - If true, finds the previous schedule; otherwise, finds the next schedule.
    * @returns {CronDate} - The next or previous schedule date.
+   * @throws {Error} When the search goes outside the time span, or it reaches the loop limit before a match.
    * @private
    */
   #findSchedule(reverse = false): CronDate {
@@ -572,6 +619,10 @@ export class CronExpression {
     while (++stepCount < LOOP_LIMIT) {
       this.#validateTimeSpan(currentDate);
 
+      if (!this.#matchYear(currentDate)) {
+        this.#moveToNextYear(currentDate, dateMathVerb, reverse);
+        continue;
+      }
       if (!CronExpression.#matchSchedule(currentDate.getMonth() + 1, this.#fields.month.values)) {
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Month, this.#fields.hour.values.length);
         continue;
