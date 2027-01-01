@@ -259,9 +259,14 @@ export class CronExpressionParser {
     value = this.#parseWildcard(value, constraints);
     const parsed = this.#parseHashed(value, constraints, rand, field, strict, hashedMax);
     const values = this.#parseSequence(field, parsed, constraints);
+    if (!value.includes('H')) {
+      return values;
+    }
     // The seed picks the hashed values, so they can land on another item of the list. That is one value, not an
-    // error, or the same expression would be valid for some seeds only.
-    return value.includes('H') ? [...new Set(values)] : values;
+    // error, or the same expression would be valid for some seeds only. Written duplicates stay an error.
+    const writtenItems = value.split(',').filter((item) => !item.startsWith('H'));
+    const written = writtenItems.length > 0 ? this.#parseSequence(field, writtenItems.join(','), constraints) : [];
+    return [...written, ...new Set(values.filter((v) => !written.includes(v)))];
   }
 
   /**

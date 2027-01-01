@@ -2755,6 +2755,26 @@ describe('CronExpressionParser', () => {
         expect(interval.fields.minute.values).toEqual([30]);
       });
 
+      test('two hashed values that are the same become one', () => {
+        const interval = CronExpressionParser.parse('H,H * * * *', { hashSeed: 'job-0' });
+        expect(interval.fields.minute.values).toEqual([30]);
+      });
+
+      test.each([
+        ['H,5,5 * * * *', 5],
+        ['5,H,5 * * * *', 5],
+        ['H,1-5,3 * * * *', 3],
+        ['H/15,5,5 * * * *', 5],
+        ['0 0 1 H,JAN,1 *', 1],
+        ['0 0 * * H,0,7', 0],
+      ])('written duplicates are rejected with every seed - %s', (expression, duplicate) => {
+        for (let seed = 0; seed < 200; seed++) {
+          expect(() => CronExpressionParser.parse(expression, { hashSeed: `job-${seed}` })).toThrow(
+            `duplicate values found: ${duplicate}`,
+          );
+        }
+      });
+
       test('duplicates without a hashed value are still rejected', () => {
         expect(() => CronExpressionParser.parse('30,30 * * * *')).toThrow('duplicate values found: 30');
       });
