@@ -231,13 +231,13 @@ export class CronExpression {
   }
 
   /**
-   * Get the first scheduled date at or after the current date without advancing the iterator.
-   * @returns {CronDate} A copy of the matching date.
-   * @throws {Error} If no occurrence is found within the configured range.
+   * Return a copy of the iterator's current date without advancing it.
+   * Before the first next() or prev(), this is the starting date, which may not match the expression.
+   * @returns {CronDate} A copy of the current date.
    * @public
    */
   current(): CronDate {
-    return this.#findSchedule('current');
+    return new CronDate(this.#currentDate);
   }
 
   /**
@@ -257,7 +257,7 @@ export class CronExpression {
    * @public
    */
   prev(): CronDate {
-    return this.#findSchedule('prev');
+    return this.#findSchedule(true);
   }
 
   /**
@@ -289,7 +289,7 @@ export class CronExpression {
     const current = this.#currentDate;
 
     try {
-      this.#findSchedule('prev');
+      this.#findSchedule(true);
       return true;
     } catch {
       return false;
@@ -536,11 +536,13 @@ export class CronExpression {
   }
 
   /**
-   * Find a scheduled date. Only current() includes the starting instant and leaves the cursor in place.
+   * Finds the next or previous schedule based on the cron expression.
+   *
+   * @param {boolean} [reverse=false] - If true, finds the previous schedule; otherwise, finds the next schedule.
+   * @returns {CronDate} - The next or previous schedule date.
    * @private
    */
-  #findSchedule(mode: 'next' | 'prev' | 'current' = 'next'): CronDate {
-    const reverse = mode === 'prev';
+  #findSchedule(reverse = false): CronDate {
     const dateMathVerb: DateMathOp = reverse ? DateMathOp.Subtract : DateMathOp.Add;
     const currentDate = new CronDate(this.#currentDate);
     const startTimestamp = currentDate.getTime();
@@ -576,7 +578,7 @@ export class CronExpression {
         continue;
       }
 
-      if (mode !== 'current' && startTimestamp === currentDate.getTime()) {
+      if (startTimestamp === currentDate.getTime()) {
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Second, this.#fields.hour.values.length);
         continue;
       }
@@ -587,9 +589,7 @@ export class CronExpression {
       throw new Error(LOOPS_LIMIT_EXCEEDED_ERROR_MESSAGE);
     }
 
-    if (mode !== 'current') {
-      this.#currentDate = currentDate;
-    }
+    this.#currentDate = currentDate;
     return currentDate;
   }
 
