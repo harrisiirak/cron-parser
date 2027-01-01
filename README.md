@@ -352,7 +352,7 @@ CronExpressionParser.parse('0 0 12 * * *', { syntax: BACKEND });
 CronExpressionParser.parse('0 0 12 * * 1', { syntax: { extends: BACKEND, deny: ['sundayAsSeven'] } });
 ```
 
-An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
+An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one written field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported. A syntax error comes before an error about the time zone or the dates in the options.
 
 ```typescript
 import { CronExpressionParser, CronSyntaxError } from 'cron-parser';
