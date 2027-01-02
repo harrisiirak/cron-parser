@@ -2732,6 +2732,54 @@ describe('CronExpressionParser', () => {
       });
     });
 
+    describe('a hashed value that lands on another item of the list', () => {
+      test.each([
+        ['H,30 * * * *', 'minute', [30]],
+        ['H(0-5),3 * * * *', 'minute', [3]],
+        ['H/15,30 * * * *', 'minute', [30]],
+        ['0 H,9-17 * * *', 'hour', [9, 13, 17]],
+        ['0 0 H,1 * *', 'dayOfMonth', [1]],
+        ['0 0 1 H,JAN *', 'month', [1]],
+        ['0 0 * * H,5-7', 'dayOfWeek', [0, 5, 6]],
+      ] as const)('parses with every seed - %s', (expression, field, listed) => {
+        for (let seed = 0; seed < 200; seed++) {
+          const { values } = CronExpressionParser.parse(expression, { hashSeed: `job-${seed}` }).fields[field];
+          expect(values).toEqual(expect.arrayContaining([...listed]));
+          expect(new Set<number | string>(values).size).toBe(values.length);
+        }
+      });
+
+      test('keeps the other item once', () => {
+        // This seed picks 30 for H in the minute field
+        const interval = CronExpressionParser.parse('H,30 * * * *', { hashSeed: 'job-0' });
+        expect(interval.fields.minute.values).toEqual([30]);
+      });
+
+      test('two hashed values that are the same become one', () => {
+        const interval = CronExpressionParser.parse('H,H * * * *', { hashSeed: 'job-0' });
+        expect(interval.fields.minute.values).toEqual([30]);
+      });
+
+      test.each([
+        ['H,5,5 * * * *', 5],
+        ['5,H,5 * * * *', 5],
+        ['H,1-5,3 * * * *', 3],
+        ['H/15,5,5 * * * *', 5],
+        ['0 0 1 H,JAN,1 *', 1],
+        ['0 0 * * H,0,7', 0],
+      ])('written duplicates are rejected with every seed - %s', (expression, duplicate) => {
+        for (let seed = 0; seed < 200; seed++) {
+          expect(() => CronExpressionParser.parse(expression, { hashSeed: `job-${seed}` })).toThrow(
+            `duplicate values found: ${duplicate}`,
+          );
+        }
+      });
+
+      test('duplicates without a hashed value are still rejected', () => {
+        expect(() => CronExpressionParser.parse('30,30 * * * *')).toThrow('duplicate values found: 30');
+      });
+    });
+
     describe('a hashed range or step the field cannot satisfy', () => {
       test('parses without a seed every time', () => {
         for (let i = 0; i < 20; i++) {
