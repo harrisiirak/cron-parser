@@ -43,7 +43,8 @@ export class CronDate {
       this.#dstStart = timestamp.#dstStart;
       this.#dstStartLandingHour = timestamp.#dstStartLandingHour;
       this.#dstEnd = timestamp.#dstEnd;
-    } else if (timestamp instanceof Date) {
+    } else if (typeof timestamp === 'object') {
+      // Dates from other windows have a different constructor. Let Luxon validate them.
       this.#date = DateTime.fromJSDate(timestamp, dateOpts);
     } else if (typeof timestamp === 'number') {
       this.#date = DateTime.fromMillis(timestamp, dateOpts);
