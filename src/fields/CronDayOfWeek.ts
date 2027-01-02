@@ -54,6 +54,13 @@ export class CronDayOfWeek extends CronField {
   }
 
   /**
+   * An nth occurrence restricts the schedule even when all weekdays are present.
+   */
+  protected override isWildcardValue(): boolean {
+    return this.nthDay === 0 && super.isWildcardValue();
+  }
+
+  /**
    * Returns an array of allowed values for the "day of the week" field.
    * @returns {DayOfWeekRange[]}
    */

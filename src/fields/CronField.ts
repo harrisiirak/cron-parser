@@ -107,7 +107,7 @@ export abstract class CronField {
       rawValue: options.rawValue ?? '',
     };
     this.#values = [...values].sort(CronField.sorter);
-    this.#wildcard = this.options.wildcard !== undefined ? this.options.wildcard : this.#isWildcardValue();
+    this.#wildcard = this.options.wildcard !== undefined ? this.options.wildcard : this.isWildcardValue();
     this.#hasLastChar = this.options.rawValue.replace(/LW/g, '').includes('L') || values.includes('L');
     this.#hasLastWeekdayChar = values.includes('LW');
     this.#hasQuestionMarkChar = this.options.rawValue.includes('?') || values.includes('?');
@@ -272,7 +272,7 @@ export abstract class CronField {
    * When options.rawValue is not empty, it checks if the raw value is a wildcard, otherwise it checks if all values in the range are included.
    * @returns {boolean}
    */
-  #isWildcardValue(): boolean {
+  protected isWildcardValue(): boolean {
     if (this.options.rawValue.length > 0) {
       return ['*', '?'].includes(this.options.rawValue);
     }

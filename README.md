@@ -522,6 +522,8 @@ console.log(modified2.stringify()); // "30 15 * * 1-5"
 
 The `CronFieldCollection.from` method accepts either CronField instances or raw values that would be valid for creating new CronField instances. This is particularly useful when you need to modify only specific fields while keeping others unchanged.
 
+When reusing all weekday values, `new CronDayOfWeek(values, { nthDayOfWeek: 2 })` matches the second occurrence of each weekday (days 8–14 of the month), just like `*#2`.
+
 ### Describing an Expression
 
 `describe()` returns a sentence that says when an expression runs:
