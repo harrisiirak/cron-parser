@@ -122,6 +122,18 @@ try {
 }
 ```
 
+### Reading the current date
+
+`current()` returns a copy of the iterator's date without moving it.
+Before the first `next()` or `prev()`, this is the starting date, which may not match the expression.
+To include the starting date when it matches, check it before advancing:
+
+```typescript
+const interval = CronExpressionParser.parse('*/5 * * * *', { currentDate: '2023-01-01T12:01:00Z', tz: 'UTC' });
+const now = interval.current(); // 12:01 UTC
+const first = interval.includesDate(now) ? now : interval.next(); // 12:05 UTC
+```
+
 ### With Options
 
 ```typescript

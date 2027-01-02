@@ -231,6 +231,16 @@ export class CronExpression {
   }
 
   /**
+   * Return a copy of the iterator's current date without advancing it.
+   * Before the first next() or prev(), this is the starting date, which may not match the expression.
+   * @returns {CronDate} A copy of the current date.
+   * @public
+   */
+  current(): CronDate {
+    return new CronDate(this.#currentDate);
+  }
+
+  /**
    * Find the next scheduled date based on the cron expression.
    * @returns {CronDate} - The next scheduled date or an ES6 compatible iterator object.
    * @memberof CronExpression
