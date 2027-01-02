@@ -195,7 +195,15 @@ export class CronDate {
    * If the hour is 0, it will subtract one day instead.
    */
   subtractHour(): void {
-    this.#date = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    const previous = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    if (previous.toMillis() < this.#date.toMillis()) {
+      this.#date = previous;
+      return;
+    }
+
+    // A spring-forward gap landing mid-hour (e.g. Pacific/Chatham 02:45 -> 03:45) causes
+    // endOf('hour') to roll forward across the gap; land on the last second before the change.
+    this.#moveBeforeOffsetChange(3_600_000);
   }
 
   /**
@@ -378,6 +386,27 @@ export class CronDate {
   }
 
   /**
+   * Moves the date to the last second before an offset change within the preceding `lookbackMs`.
+   *
+   * @param {number} lookbackMs - Span in milliseconds known to cross the offset change
+   * @private
+   */
+  #moveBeforeOffsetChange(lookbackMs: number): void {
+    const { zone, offset } = this.#date;
+    let earlier = Math.floor((this.#date.toMillis() - lookbackMs) / 1000);
+    let later = Math.floor(this.#date.toMillis() / 1000);
+    while (later - earlier > 1) {
+      const middle = Math.floor((earlier + later) / 2);
+      if (zone.offset(middle * 1000) === offset) {
+        later = middle;
+      } else {
+        earlier = middle;
+      }
+    }
+    this.#date = DateTime.fromMillis(earlier * 1000, { zone });
+  }
+
+  /**
    * Primarily for internal use.
    * Moves the later occurrence of a repeated local time to the last second before the backward offset change.
    *
@@ -389,19 +418,46 @@ export class CronDate {
       return false;
     }
 
-    const { zone, offset } = this.#date;
-    let earlier = Math.floor((this.#date.toMillis() - shift * 60_000) / 1000);
-    let later = Math.floor(this.#date.toMillis() / 1000);
-    while (later - earlier > 1) {
-      const middle = Math.floor((earlier + later) / 2);
-      if (zone.offset(middle * 1000) === offset) {
-        later = middle;
+    this.#moveBeforeOffsetChange(shift * 60_000);
+    return true;
+  }
+
+  /**
+   * Primarily for internal use.
+   * Steps back to the given minute and second of the current or previous hour, and never to a later time.
+   * When an offset change skips that time, stops at the last second before the change instead, so the
+   * result has to be matched again.
+   *
+   * @param {number} minute - Target minute
+   * @param {number} second - Target second
+   * @param {boolean} [previousHour=false] - Step to the previous hour first
+   */
+  stepBackToMinute(minute: number, second: number, previousHour = false): void {
+    const from = this.#date;
+    if (previousHour) {
+      this.subtractHour();
+    }
+
+    // The hour can end early at an offset change, which leaves the target after the current time.
+    const date = this.#date;
+    const elapsed = (date.minute - minute) * 60 + date.second - second;
+    if (elapsed > 0) {
+      const target = date.set({ minute, second });
+      if (target.toMillis() < date.toMillis()) {
+        this.#date = target;
       } else {
-        earlier = middle;
+        this.#moveBeforeOffsetChange(elapsed * 1000);
       }
     }
-    this.#date = DateTime.fromMillis(earlier * 1000, { zone });
-    return true;
+
+    // Leaving a repeated interval must not skip the rest of its first pass.
+    if (this.#date.offset > from.offset) {
+      const target = this.#date;
+      this.#date = from;
+      if (!this.skipRepeatedTime()) {
+        this.#date = target;
+      }
+    }
   }
 
   /**

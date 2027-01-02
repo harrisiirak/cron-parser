@@ -169,34 +169,25 @@ export class CronExpression {
    * @private
    */
   #moveToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
-    if (reverse && this.#checkDstTransition(currentDate)) {
-      const target = new CronDate(currentDate);
-      this.#stepToNextMinute(target, dateMathVerb, reverse);
-      if (target.getUTCOffset() > currentDate.getUTCOffset() && currentDate.skipRepeatedTime()) {
-        return;
-      }
-    }
-
-    this.#stepToNextMinute(currentDate, dateMathVerb, reverse);
-  }
-
-  #stepToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
     const minutes = this.#fields.minute.values as number[];
     const seconds = this.#fields.second.values as number[];
 
     const currentMinute = currentDate.getMinutes();
     const nextMinute = this.#fields.minute.findNearestValue(currentMinute, reverse);
+    const minute = nextMinute ?? this.#getMinOrMax(minutes, reverse);
+    const second = this.#getMinOrMax(seconds, reverse);
 
-    if (nextMinute !== null) {
-      currentDate.setMinutes(nextMinute);
-      currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
+    if (reverse) {
+      currentDate.stepBackToMinute(minute, second, nextMinute === null);
       return;
     }
 
-    // Roll over to the next/previous hour and start from the min/max allowed minute/second.
-    currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
-    currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
-    currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
+    if (nextMinute === null) {
+      // Roll over to the next hour and start from the min allowed minute/second.
+      currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
+    }
+    currentDate.setMinutes(minute);
+    currentDate.setSeconds(second);
   }
 
   /**
@@ -482,6 +473,9 @@ export class CronExpression {
       currentDate.applyDateOperation(dateMathVerb, TimeUnit.Day, hours.length);
       return false;
     }
+    const minute = this.#getMinOrMax(this.#fields.minute.values as number[], reverse);
+    const second = this.#getMinOrMax(this.#fields.second.values as number[], reverse);
+
     // Fast path: jump directly to the next/previous matching hour and reset lower units.
     //
     // On DST transition days, setting the hour directly can land on a non-existent/repeated local time,
@@ -495,11 +489,15 @@ export class CronExpression {
         if (!reverse && currentDate.getHours() >= nextHour) break;
         if (reverse && currentDate.getHours() <= nextHour) break;
       }
+      if (reverse) {
+        currentDate.stepBackToMinute(minute, second);
+        return false;
+      }
     } else {
       currentDate.setHours(nextHour);
     }
-    currentDate.setMinutes(this.#getMinOrMax(this.#fields.minute.values as number[], reverse));
-    currentDate.setSeconds(this.#getMinOrMax(this.#fields.second.values as number[], reverse));
+    currentDate.setMinutes(minute);
+    currentDate.setSeconds(second);
     return false;
   }
 
