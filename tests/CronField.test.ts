@@ -6,6 +6,7 @@ import {
   CronHour,
   CronMinute,
   CronSecond,
+  CronYear,
   DayOfMonthRange,
   DayOfWeekRange,
   SixtyRange,
@@ -25,9 +26,26 @@ describe('CronField', () => {
       const dayOfWeekField = new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { rawValue: '', wildcard: true });
       expect(dayOfWeekField.isWildcard).toBeTruthy();
     });
+
+    test('should not treat every year as a wildcard', () => {
+      const years = Array.from({ length: 230 }, (_, i) => 1970 + i);
+      expect(new CronYear(years).isWildcard).toBe(false);
+    });
   });
 
   describe('validate', () => {
+    test('should accept only years from 1970 to 2199', () => {
+      expect(new CronYear([1970, 2199]).values).toEqual([1970, 2199]);
+      expect(() => new CronYear([1969])).toThrow('CronYear Validation error, got value 1969 expected range 1970-2199');
+      expect(() => new CronYear([2200])).toThrow('CronYear Validation error, got value 2200 expected range 1970-2199');
+    });
+
+    test('should throw an error when a year is not a whole number', () => {
+      expect(() => new CronYear([2027.5])).toThrow(
+        'CronYear Validation error, got value 2027.5 expected range 1970-2199',
+      );
+    });
+
     test('should throw error when values is not an array', () => {
       expect(() => new CronSecond(0 as any)).toThrow('CronSecond Validation error, values is not an array');
     });

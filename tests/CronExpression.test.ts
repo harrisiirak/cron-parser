@@ -948,6 +948,25 @@ describe('CronExpression', () => {
       expect(cronExpression.includesDate(new Date('2024-01-19T00:00:00.000Z'))).toBeTruthy();
       expect(cronExpression.includesDate(new Date('2024-01-12T00:00:00.000Z'))).toBeFalsy();
     });
+
+    test('should accept only dates in the year', () => {
+      const cronExpression = CronExpressionParser.parse('0 0 12 25 12 * 2027', {
+        tz: 'UTC',
+        syntax: { extends: 'default', allow: ['yearField'] },
+      });
+
+      expect(cronExpression.includesDate(new Date('2027-12-25T12:00:00Z'))).toBeTruthy();
+      expect(cronExpression.includesDate(new Date('2028-12-25T12:00:00Z'))).toBeFalsy();
+    });
+
+    test('should accept every year with a wildcard year', () => {
+      const cronExpression = CronExpressionParser.parse('0 0 12 25 12 * *', {
+        tz: 'UTC',
+        syntax: { extends: 'default', allow: ['yearField'] },
+      });
+
+      expect(cronExpression.includesDate(new Date('2250-12-25T12:00:00Z'))).toBeTruthy();
+    });
   });
 
   describe('DST handling - America/Nuuk (change late in the evening)', () => {
@@ -1103,6 +1122,165 @@ describe('CronExpression', () => {
       const romeNext = rome.next().toDate();
       const utcNext = utc.next().toDate();
       expect(romeNext.toISOString()).not.toBe(utcNext.toISOString());
+    });
+  });
+
+  describe('year field', () => {
+    const SPAN = TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE;
+    const start = new Date('2026-01-01T00:00:00Z');
+    const parse = (expression: string, options: CronExpressionOptions = {}) =>
+      CronExpressionParser.parse(expression, {
+        syntax: { extends: 'default', allow: ['yearField'] },
+        tz: 'UTC',
+        ...options,
+      });
+    const isoDates = (dates: CronDate[]) => dates.map((date) => date.toISOString());
+
+    test('the only run is the one in the year', () => {
+      const expression = parse('0 0 12 25 12 * 2027', { currentDate: start });
+      expect(expression.next().toISOString()).toBe('2027-12-25T12:00:00.000Z');
+      expect(() => expression.next()).toThrow(SPAN);
+    });
+
+    test('no run is left after the run in the year', () => {
+      const expression = parse('0 0 12 25 12 * 2027', { currentDate: start });
+      expression.next();
+      expect(expression.hasNext()).toBe(false);
+    });
+
+    test('backwards from after the year finds the run in the year', () => {
+      const expression = parse('0 0 12 25 12 * 2027', { currentDate: new Date('2030-01-01T00:00:00Z') });
+      expect(expression.prev().toISOString()).toBe('2027-12-25T12:00:00.000Z');
+    });
+
+    test('backwards from before the year throws and hasPrev is false', () => {
+      const expression = parse('0 0 12 25 12 * 2027', { currentDate: start });
+      expect(() => expression.prev()).toThrow(SPAN);
+      expect(expression.hasPrev()).toBe(false);
+    });
+
+    test('a gap in the list of years is skipped', () => {
+      const expression = parse('0 0 12 25 12 * 2027,2029', { currentDate: start });
+      expect(isoDates(expression.take(5))).toEqual(['2027-12-25T12:00:00.000Z', '2029-12-25T12:00:00.000Z']);
+    });
+
+    test('a leap day in a range of years gives only the leap year', () => {
+      const expression = parse('0 0 12 29 2 * 2027-2030', { currentDate: start });
+      expect(isoDates(expression.take(5))).toEqual(['2028-02-29T12:00:00.000Z']);
+    });
+
+    test('the first second of the year follows the last second before it', () => {
+      const expression = parse('* * * * * * 2027', { currentDate: new Date('2026-12-31T23:59:58Z') });
+      expect(expression.next().toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    });
+
+    test('the last second of the year is found from after the year', () => {
+      const expression = parse('* * * * * * 2027', { currentDate: new Date('2028-06-01T00:00:00Z') });
+      expect(expression.prev().toISOString()).toBe('2027-12-31T23:59:59.000Z');
+    });
+
+    test('the year in the time zone is the one that counts', () => {
+      const expression = parse('* * * * * * 2027', {
+        currentDate: new Date('2026-12-31T10:59:58Z'),
+        tz: 'Pacific/Auckland',
+      });
+      expect(expression.next().toISOString()).toBe('2026-12-31T11:00:00.000Z');
+    });
+
+    test('a year whose last day the time zone skipped ends on its last second', () => {
+      const expression = parse('* * * * * * 1994', {
+        currentDate: new Date('1995-06-01T00:00:00Z'),
+        tz: 'Pacific/Kiritimati',
+      });
+      expect(expression.prev().toISOString()).toBe('1994-12-31T09:59:59.000Z');
+    });
+
+    test('a forward search into a year after a skipped 31 December finds the run on its first day', () => {
+      const expression = parse('0 0 12 * * * 1995', {
+        currentDate: new Date('1992-12-31T12:00:00Z'),
+        tz: 'Pacific/Kiritimati',
+      });
+      expect(expression.next().toISOString()).toBe('1994-12-31T22:00:00.000Z');
+    });
+
+    test('a start far before the years finds the run in the first year', () => {
+      const expression = parse('0 0 0 1 1 * 2027', { currentDate: new Date('0001-01-01T00:00:00Z') });
+      expect(expression.next().toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    });
+
+    test('a start far after the years finds the run in the last year backwards', () => {
+      const expression = parse('0 0 12 1 1 * 2027', { currentDate: new Date('3100-01-01T00:00:00Z') });
+      expect(expression.prev().toISOString()).toBe('2027-01-01T12:00:00.000Z');
+    });
+
+    test('a leap day in odd years only throws after the last year', () => {
+      const expression = parse('0 0 12 29 2 * 1971/2', { currentDate: start });
+      expect(() => expression.next()).toThrow(SPAN);
+    });
+
+    test('a leap day in odd years only throws backwards too', () => {
+      const expression = parse('0 0 12 29 2 * 1971/2', { currentDate: start });
+      expect(() => expression.prev()).toThrow(SPAN);
+    });
+
+    test('a rare day after a long list of years is found', () => {
+      // Months are 0-based here: February, April, September and December.
+      const thursdaysIn = (year: number, month: number) =>
+        Array.from({ length: 31 }, (_, i) => new Date(Date.UTC(year, month, i + 1))).filter(
+          (date) => date.getUTCMonth() === month && date.getUTCDay() === 4,
+        );
+      const years: number[] = [];
+      for (let year = 2027; year <= 2195; year++) {
+        if (![1, 3, 8, 11].some((month) => thursdaysIn(year, month).length === 5)) {
+          years.push(year);
+        }
+      }
+      years.push(2196);
+
+      const expression = parse(`0 0 12 * 2,4,9,12 4#5 ${years.join(',')}`, {
+        currentDate: new Date('2027-01-01T00:00:00Z'),
+      });
+      expect(expression.next().toISOString()).toBe('2196-09-29T12:00:00.000Z');
+    });
+
+    test('the full range of years ends after 2199', () => {
+      const expression = parse('0 0 12 1 1 * 1970-2199', { currentDate: new Date('2199-06-01T00:00:00Z') });
+      expect(() => expression.next()).toThrow(SPAN);
+    });
+
+    test('a step of one over the full range ends after 2199 too', () => {
+      const expression = parse('0 0 12 1 1 * */1', { currentDate: new Date('2199-06-01T00:00:00Z') });
+      expect(() => expression.next()).toThrow(SPAN);
+    });
+
+    test('a wildcard year does not end after 2199', () => {
+      const expression = parse('0 0 12 1 1 * *', { currentDate: new Date('2199-06-01T00:00:00Z') });
+      expect(expression.next().toISOString()).toBe('2200-01-01T12:00:00.000Z');
+    });
+
+    test('an end date at the last second before the year throws', () => {
+      const expression = parse('0 0 0 1 1 * 2027', {
+        currentDate: start,
+        endDate: new Date('2026-12-31T23:59:59Z'),
+      });
+      expect(() => expression.next()).toThrow(SPAN);
+    });
+
+    test('a skipped midnight on the first day of the year gives the first existing time', () => {
+      const expression = parse('0 0 0 1 1 * 1986', {
+        currentDate: new Date('1985-12-01T05:00:00Z'),
+        tz: 'America/Lima',
+      });
+      expect(expression.next().toISOString()).toBe('1986-01-01T05:00:00.000Z');
+    });
+
+    test('a backwards search does not return an allowed year that starts before the start date', () => {
+      const expression = parse('0 0 0 1 1 * 2027,2029', {
+        currentDate: '2030-01-01T00:00:00Z',
+        startDate: '2028-01-01T00:00:00Z',
+      });
+      expect(expression.prev().toISOString()).toBe('2029-01-01T00:00:00.000Z');
+      expect(() => expression.prev()).toThrow(SPAN);
     });
   });
 });

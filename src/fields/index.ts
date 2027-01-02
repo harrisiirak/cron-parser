@@ -6,3 +6,4 @@ export * from './CronHour.js';
 export * from './CronMinute.js';
 export * from './CronMonth.js';
 export * from './CronSecond.js';
+export * from './CronYear.js';

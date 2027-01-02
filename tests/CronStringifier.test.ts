@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import { CronFieldCollection } from '../src/CronFieldCollection.js';
 import { CronStringifier } from '../src/CronStringifier.js';
-import { CronDayOfWeek, DayOfWeekRange } from '../src/fields/index.js';
+import { CronDayOfWeek, CronYear, DayOfWeekRange } from '../src/fields/index.js';
 
-const stringify = (expression: string) =>
-  new CronStringifier(CronExpressionParser.parse(expression).fields).stringify();
+const parseFields = (expression: string) =>
+  CronExpressionParser.parse(expression, { syntax: { extends: 'default', allow: ['yearField'] } }).fields;
+
+const stringify = (expression: string) => new CronStringifier(parseFields(expression)).stringify();
 
 describe('CronStringifier', () => {
   test('single values are written as they are', () => {
@@ -220,5 +222,50 @@ describe('CronStringifier', () => {
   test('seconds are left out when not wanted', () => {
     const { fields } = CronExpressionParser.parse('30 5 4 * * *');
     expect(new CronStringifier(fields).stringify(false)).toBe('5 4 * * *');
+  });
+
+  test('a year is written as the last field', () => {
+    expect(stringify('0 0 12 25 12 * 2027')).toBe('0 0 12 25 12 * 2027');
+  });
+
+  test('a step over all the years is written as a wildcard step', () => {
+    expect(stringify('0 0 12 25 12 * 1970-2198/2')).toBe('0 0 12 25 12 * */2');
+  });
+
+  test('a wildcard year is kept', () => {
+    expect(stringify('0 0 12 25 12 * *')).toBe('0 0 12 25 12 * *');
+  });
+
+  test('a range over all the years stays a range', () => {
+    expect(stringify('0 0 12 25 12 * 1970-2199')).toBe('0 0 12 25 12 * 1970-2199');
+  });
+
+  test('a wildcard year built by hand from one value is written as a wildcard', () => {
+    const { fields } = CronExpressionParser.parse('0 0 12 25 12 *');
+    const collection = CronFieldCollection.from(fields, { year: new CronYear([2027], { wildcard: true }) });
+    expect(new CronStringifier(collection).stringify()).toBe('0 0 12 25 12 * *');
+  });
+
+  test('zero seconds are written in front of a year built by hand', () => {
+    const { fields } = CronExpressionParser.parse('0 12 25 12 *');
+    const collection = CronFieldCollection.from(fields, { year: [2027] });
+    expect(new CronStringifier(collection).stringify()).toBe('0 0 12 25 12 * 2027');
+  });
+
+  test('a year cannot be written without the seconds', () => {
+    expect(() => new CronStringifier(parseFields('0 0 12 25 12 * 2027')).stringify(false)).toThrow(
+      /^A year field cannot be written without a seconds field$/,
+    );
+  });
+
+  test('a wildcard year is left out together with the seconds', () => {
+    expect(new CronStringifier(parseFields('0 0 12 25 12 * *')).stringify(false)).toBe('0 12 25 12 *');
+  });
+
+  test('the longest text parses again to the same fields', () => {
+    const fields = parseFields(
+      '0-59/3,1-59/3 0-59/3,1-59/3 0-23/3,1-23/3 1-31/3,2-31/3 1-12/3,2-12/3 ? 1970-2199/3,1971-2199/3',
+    );
+    expect(parseFields(new CronStringifier(fields).stringify()).serialize()).toEqual(fields.serialize());
   });
 });

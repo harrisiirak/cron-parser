@@ -3,7 +3,7 @@ import CronDate from '../src/CronDate.js';
 import { CronExpression, CronExpressionOptions, TIME_SPAN_OUT_OF_BOUNDS_ERROR_MESSAGE } from '../src/CronExpression.js';
 import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import { CronFieldCollection } from '../src/CronFieldCollection.js';
-import { CronSyntaxFeature } from '../src/CronSyntax.js';
+import { CronSyntaxFeature, type CronSyntaxOption } from '../src/CronSyntax.js';
 import { CronSyntaxError } from '../src/CronSyntaxError.js';
 import { CronDayOfMonth, MonthRange } from '../src/fields/index.js';
 
@@ -145,8 +145,10 @@ describe('CronExpressionParser', () => {
     });
 
     test('invalid expression that is too long', () => {
-      const field = 'H'.repeat(1024);
-      expect(() => CronExpressionParser.parse(`${field} * * * * *`)).toThrow('Invalid cron expression, too long');
+      const field = 'H'.repeat(2048);
+      expect(() => CronExpressionParser.parse(`${field} * * * * *`)).toThrow(
+        'Invalid cron expression, too long, expected at most 2048 characters',
+      );
     });
 
     test('invalid explicit day of month definition', () => {
@@ -3096,6 +3098,111 @@ describe('CronExpressionParser', () => {
         }
         expect(days).toEqual(new Set([0, 5, 6]));
       });
+    });
+  });
+
+  describe('year field', () => {
+    const withYear: CronSyntaxOption = { extends: 'default', allow: ['yearField'] };
+    const TOO_MANY = /^Invalid cron expression, too many fields$/;
+
+    test('a year is refused without the option', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * 2027')).toThrow(
+        'Syntax error, a year field is not allowed in the year field, got value: 2027',
+      );
+    });
+
+    test('an invalid year is refused the same way without the option', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * foo')).toThrow(
+        'Syntax error, a year field is not allowed in the year field, got value: foo',
+      );
+    });
+
+    test('one year is parsed into the year field', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * 2027', { syntax: withYear });
+      expect(parsed.fields.year?.values).toEqual([2027]);
+    });
+
+    test('a list of years is parsed into the year field', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * 2027,2029', { syntax: withYear });
+      expect(parsed.fields.year?.values).toEqual([2027, 2029]);
+    });
+
+    test('a range of years is expanded into the year field', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * 2027-2030', { syntax: withYear });
+      expect(parsed.fields.year?.values).toEqual([2027, 2028, 2029, 2030]);
+    });
+
+    test('a step from the first year counts from 1970', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * */100', { syntax: withYear });
+      expect(parsed.fields.year?.values).toEqual([1970, 2070, 2170]);
+    });
+
+    test('a step from one year runs to the last year', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * 2027/100', { syntax: withYear });
+      expect(parsed.fields.year?.values).toEqual([2027, 2127]);
+    });
+
+    test('a wildcard year is a wildcard', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 * *', { syntax: withYear });
+      expect(parsed.fields.year?.isWildcard).toBe(true);
+    });
+
+    test('six fields start with seconds and have no year', () => {
+      const parsed = CronExpressionParser.parse('0 0 12 25 12 *', { syntax: withYear });
+      expect(parsed.fields.hour.values).toEqual([12]);
+      expect(parsed.fields.year).toBeUndefined();
+    });
+
+    test('five fields still work', () => {
+      const parsed = CronExpressionParser.parse('0 12 25 12 *', { syntax: withYear });
+      expect(parsed.fields.hour.values).toEqual([12]);
+      expect(parsed.fields.year).toBeUndefined();
+    });
+
+    test('eight fields are refused', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * 2027 1', { syntax: withYear })).toThrow(TOO_MANY);
+    });
+
+    test('a year below 1970 is refused', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * 1969', { syntax: withYear })).toThrow(
+        'Constraint error, got value 1969 expected range 1970-2199',
+      );
+    });
+
+    test('a year above 2199 is refused', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * 2200', { syntax: withYear })).toThrow(
+        'Constraint error, got value 2200 expected range 1970-2199',
+      );
+    });
+
+    test('a question mark is refused in the year field', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * ?', { syntax: withYear })).toThrow(
+        'Invalid characters, got value: ?',
+      );
+    });
+
+    test('a hash is refused in the year field', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * H', { syntax: withYear })).toThrow(
+        'Invalid characters, got value: H',
+      );
+    });
+
+    test('strict mode takes seven fields', () => {
+      expect(() => CronExpressionParser.parse('0 0 12 25 12 * 2027', { syntax: withYear, strict: true })).not.toThrow();
+    });
+
+    test('a year does not change the hashed values of the other fields', () => {
+      const plain = CronExpressionParser.parse('H H H * * *', { hashSeed: 'seed' }).fields;
+      const yearly = CronExpressionParser.parse('H H H * * * 2027', { hashSeed: 'seed', syntax: withYear }).fields;
+      expect(yearly.second.values).toEqual(plain.second.values);
+      expect(yearly.minute.values).toEqual(plain.minute.values);
+      expect(yearly.hour.values).toEqual(plain.hour.values);
+    });
+
+    test('a list of all 230 years is accepted', () => {
+      const years = Array.from({ length: 230 }, (_, index) => 1970 + index).join(',');
+      const parsed = CronExpressionParser.parse(`0 0 12 25 12 * ${years}`, { syntax: withYear });
+      expect(parsed.fields.year?.values).toHaveLength(230);
     });
   });
 });

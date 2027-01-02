@@ -1,15 +1,19 @@
-import { expectAssignable, expectNotAssignable } from 'tsd';
+import { expectAssignable, expectNotAssignable, expectType } from 'tsd';
 import {
   CronExpressionOptions,
+  CronFieldCollection,
+  CronSyntaxError,
   CronSyntaxFeature,
   CronSyntaxOption,
   CronSyntaxPreset,
+  CronYear,
   DayOfMonthRange,
   DayOfWeekLast,
   DayOfWeekRange,
   HourRange,
   MonthRange,
   SixtyRange,
+  YearRange,
 } from '../src/index.js';
 import { Months } from '../src/CronExpressionParser.js';
 
@@ -111,6 +115,8 @@ expectNotAssignable<CronSyntaxOption>(Symbol('backend'));
 expectAssignable<CronSyntaxOption>({});
 expectAssignable<CronSyntaxOption>({ allow: ['stepValues'] });
 expectAssignable<CronSyntaxOption>({ allow: [CronSyntaxFeature.StepValues] });
+expectAssignable<CronSyntaxOption>({ allow: ['yearField'] });
+expectAssignable<CronSyntaxOption>({ allow: [CronSyntaxFeature.YearField] });
 expectAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['sundayAsSeven'] });
 expectAssignable<CronSyntaxOption>({ extends: { extends: 'crontab', deny: ['stepValues'] }, allow: [], deny: [] });
 expectAssignable<CronSyntaxOption>({ extends: undefined, allow: undefined, deny: undefined });
@@ -128,3 +134,13 @@ expectNotAssignable<CronSyntaxOption>({ extends: undefined, deny: [] });
 
 // Assert that the parser options accept an undefined syntax
 expectAssignable<CronExpressionOptions>({ syntax: undefined });
+
+// Assert that the year field of a collection is a CronYear or undefined
+declare const year: CronFieldCollection['year'];
+expectType<CronYear | undefined>(year);
+
+// Assert that a syntax error can name the year as its field
+expectAssignable<CronSyntaxError['field']>('year');
+
+// Assert that a year is a number
+expectAssignable<YearRange>(2027);

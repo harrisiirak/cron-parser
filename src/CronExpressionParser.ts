@@ -9,6 +9,7 @@ import {
   CronMonth,
   CronDayOfMonth,
   CronDayOfWeek,
+  CronYear,
   CronConstraints,
   DayOfMonthRange,
   DayOfWeekRange,
@@ -16,6 +17,7 @@ import {
   MonthRange,
   ParseRangeResponse,
   SixtyRange,
+  YearRange,
 } from './fields/index.js';
 
 export enum PredefinedExpressions {
@@ -39,6 +41,7 @@ export enum CronUnit {
   DayOfMonth = 'DayOfMonth',
   Month = 'Month',
   DayOfWeek = 'DayOfWeek',
+  Year = 'Year',
 }
 
 // these need to be lowercase for the parser to work
@@ -81,18 +84,18 @@ const MAX_FIELD_VALUES = 256;
 
 /**
  * Upper bound on the length of a cron expression.
- * Listing every value of every field needs about half of this, so a longer expression is never meaningful.
+ * Listing every value of every field takes about 1700 characters, so a longer expression is never meaningful.
  */
-const MAX_EXPRESSION_LENGTH = 1024;
+const MAX_EXPRESSION_LENGTH = 2048;
 
 export class CronExpressionParser {
   /**
    * Parses a cron expression and returns a CronExpression object.
    * @param {string} expression - The cron expression to parse.
    * @param {CronExpressionOptions} [options={}] - The options to use when parsing the expression.
-   * @param {boolean} [options.strict=false] - If true, will throw an error if the expression has fewer fields than required (six, or five when the syntax has no seconds field), contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy.
+   * @param {boolean} [options.strict=false] - If true, will throw an error if the expression has fewer fields than required (six, or five when the syntax has no seconds field), contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy. It also takes a seventh field, the year, when the syntax allows `yearField`.
    * @param {CronDate} [options.currentDate=new CronDate(undefined, 'UTC')] - The date to use when calculating the next/previous occurrence.
-   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset name or a definition. Omitted is the same as `default`.
+   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset name or a definition. Omitted is the same as `default`. A seventh field, the year, is only accepted when the syntax allows `yearField`.
    *
    * @returns {CronExpression} A CronExpression object.
    * @throws {CronSyntaxError} When the expression uses a feature the `syntax` option does not allow.
@@ -157,6 +160,17 @@ export class CronExpressionParser {
       rand,
       strict,
     ) as DayOfWeekRange[];
+    let year: CronYear | undefined;
+    if (rawFields.year && syntax.allows(CronSyntaxFeature.YearField)) {
+      const years = CronExpressionParser.#parseField(
+        CronUnit.Year,
+        rawFields.year,
+        CronYear.constraints,
+        rand,
+        strict,
+      ) as YearRange[];
+      year = new CronYear(years, { rawValue: rawFields.year });
+    }
 
     const fields = new CronFieldCollection({
       second: new CronSecond(second, { rawValue: rawExpression.hasSecondsField ? rawFields.second : '' }),
@@ -165,6 +179,7 @@ export class CronExpressionParser {
       dayOfMonth: CronDayOfMonth.fromMonth(month, dayOfMonth, { rawValue: rawFields.dayOfMonth }),
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
+      year,
     });
     syntax.check(rawExpression);
 
@@ -178,6 +193,7 @@ export class CronExpressionParser {
    * @param {number} minFieldsCount - The fewest fields strict mode accepts: six, or five when the syntax has no seconds field.
    * @private
    * @returns {RawCronExpression} The raw fields, with what the syntax check needs to know about the expression.
+   * @throws {Error} When the expression is empty in strict mode, is longer than the length limit, has too few fields in strict mode, or has too many fields.
    */
   static #getRawExpression(expression: string, strict: boolean, minFieldsCount: number): RawCronExpression {
     const input = expression?.trim() ?? '';
@@ -196,21 +212,21 @@ export class CronExpressionParser {
     if (strict && atoms.length < minFieldsCount) {
       throw new Error(`Invalid cron expression, expected ${minFieldsCount} fields`);
     }
-    if (atoms.length > 6) {
+    if (atoms.length > 7) {
       throw new Error('Invalid cron expression, too many fields');
     }
-    // Seconds count as given only when the input itself had six fields:
+    // Seconds count as given when the input itself had six or seven fields:
     // not for the empty-expression default and not for @ aliases.
-    const hasSecondsField = input !== '' && !isPredefined && atoms.length === 6;
+    const hasSecondsField = input !== '' && !isPredefined && atoms.length >= 6;
     // Counted before the missing fields are filled in below. An empty expression has none.
     const fieldCount = input === '' ? 0 : atoms.length;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
     }
-    const [second, minute, hour, dayOfMonth, month, dayOfWeek] = atoms;
+    const [second, minute, hour, dayOfMonth, month, dayOfWeek, year] = atoms;
     return {
-      fields: { second, minute, hour, dayOfMonth, month, dayOfWeek },
+      fields: { second, minute, hour, dayOfMonth, month, dayOfWeek, year },
       fieldCount,
       hasSecondsField,
       isPredefined,

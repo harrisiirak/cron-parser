@@ -11,10 +11,12 @@ export type DayOfMonthRange = IntRange<RangeFrom<1>, 31> | 'L' | 'LW'; // 1-31 -
 export type MonthRange = IntRange<RangeFrom<1>, 12>; // 1-12 - inclusive
 export type DayOfWeekLast = `${IntRange<RangeFrom<0>, 7>}L`; // 0L-7L - inclusive
 export type DayOfWeekRange = IntRange<RangeFrom<0>, 7> | DayOfWeekLast; // 0-7 and 0L-7L - inclusive
-export type CronFieldType = SixtyRange[] | HourRange[] | DayOfMonthRange[] | MonthRange[] | DayOfWeekRange[];
+export type YearRange = number; // 1970-2199 - inclusive, checked by CronYear
+export type CronFieldType =
+  SixtyRange[] | HourRange[] | DayOfMonthRange[] | MonthRange[] | DayOfWeekRange[] | YearRange[];
 export type CronChars = 'L' | 'W' | 'LW';
-export type CronMin = 0 | 1;
-export type CronMax = 7 | 12 | 23 | 31 | 59;
+export type CronMin = 0 | 1 | 1970;
+export type CronMax = 7 | 12 | 23 | 31 | 59 | 2199;
 export type ParseRangeResponse = number[] | string[] | number | string;
 
 export type CronConstraints = {

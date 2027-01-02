@@ -3,7 +3,8 @@ import { CronExpressionParser } from '../src/CronExpressionParser.js';
 import { CronFieldCollection } from '../src/CronFieldCollection.js';
 import { CronDayOfWeek, DayOfMonthRange, DayOfWeekRange } from '../src/fields/index.js';
 
-const sentence = (expression: string) => CronExpressionParser.parse(expression).describe();
+const sentence = (expression: string) =>
+  CronExpressionParser.parse(expression, { syntax: { extends: 'default', allow: ['yearField'] } }).describe();
 
 describe('CronDescriber', () => {
   test('every minute', () => {
@@ -424,5 +425,31 @@ describe('CronDescriber', () => {
     const interval = CronExpressionParser.parse('0 * * * *', { currentDate: '2026-01-01T00:30:00Z', tz: 'UTC' });
     interval.describe();
     expect(interval.next().toISOString()).toBe('2026-01-01T01:00:00.000Z');
+  });
+
+  test('a year is named after the month', () => {
+    expect(sentence('0 0 12 25 12 * 2027')).toBe('At 12:00 on day-of-month 25 in December in 2027.');
+  });
+
+  test('a list of years is named without the word year', () => {
+    expect(sentence('0 0 12 25 12 * 2027,2030,2040')).toBe(
+      'At 12:00 on day-of-month 25 in December in 2027, 2030, and 2040.',
+    );
+  });
+
+  test('a step over all the years names the first and the last one', () => {
+    expect(sentence('0 0 12 25 12 * */2')).toBe(
+      'At 12:00 on day-of-month 25 in December in every 2nd year from 1970 through 2198.',
+    );
+  });
+
+  test('a range over all the years names the first and the last one', () => {
+    expect(sentence('0 0 12 25 12 * 1970-2199')).toBe(
+      'At 12:00 on day-of-month 25 in December in every year from 1970 through 2199.',
+    );
+  });
+
+  test('a wildcard year is left out', () => {
+    expect(sentence('0 0 12 25 12 * *')).toBe('At 12:00 on day-of-month 25 in December.');
   });
 });

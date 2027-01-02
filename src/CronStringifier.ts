@@ -1,5 +1,5 @@
 import type { CronFields } from './CronFieldCollection.js';
-import { CronDayOfMonth, CronDayOfWeek, CronField, CronMonth } from './fields/index.js';
+import { CronDayOfMonth, CronDayOfWeek, CronField, CronMonth, CronYear } from './fields/index.js';
 import { FieldRangeCompactor, type FieldRange } from './FieldRangeCompactor.js';
 
 /**
@@ -23,11 +23,20 @@ export class CronStringifier {
    * @param {boolean} [includeSeconds] - Whether to include seconds in the output. When omitted, the field count
    * of the parsed input is kept: seconds are included when the input had a seconds field. For hand-built fields
    * without a raw value, seconds are included unless they are exactly `[0]`. Pass `true` or `false` to force
-   * either form.
+   * either form. A year field is written last, and the seconds are written with it. Pass `false` to leave out
+   * the seconds and a wildcard year; a restricted year cannot be left out this way.
    * @returns {string} The formatted cron string.
+   * @throws {Error} If `includeSeconds` is `false` and the year field is restricted.
    */
   stringify(includeSeconds?: boolean): string {
-    const include = includeSeconds ?? this.#fields.second.isExplicit;
+    const { year } = this.#fields;
+    if (includeSeconds === false && year && !year.isWildcard) {
+      throw new Error('A year field cannot be written without a seconds field');
+    }
+
+    // A year needs the seconds in front of it, so writing the year writes the seconds too
+    const yearText = year && includeSeconds !== false ? this.stringifyField(year) : undefined;
+    const include = yearText !== undefined || (includeSeconds ?? this.#fields.second.isExplicit);
     const arr = [];
     if (include) {
       arr.push(this.stringifyField(this.#fields.second)); // second
@@ -40,17 +49,23 @@ export class CronStringifier {
       this.stringifyField(this.#fields.month), // month
       this.stringifyField(this.#fields.dayOfWeek), // dayOfWeek
     );
+    if (yearText !== undefined) {
+      arr.push(yearText); // year
+    }
     return arr.join(' ');
   }
 
   /**
    * Returns a string representation of one cron field. A day of month is measured against the months of this
-   * set of fields.
+   * set of fields. A wildcard year is written as `*`, whatever years it holds.
    *
    * @param {CronField} field - The cron field to stringify.
    * @returns {string} The stringified cron field.
    */
   stringifyField(field: CronField): string {
+    if (field instanceof CronYear && field.isWildcard) {
+      return '*';
+    }
     let max = field.max;
     let values = field.values;
     if (field instanceof CronDayOfWeek) {
@@ -106,8 +121,9 @@ export class CronStringifier {
       return null;
     }
     if (step === 1 && range.start === field.min && range.end && range.end >= max) {
-      const isDayField = field instanceof CronDayOfMonth || field instanceof CronDayOfWeek;
-      if (isDayField && !field.isWildcard) {
+      const isDayOrYearField =
+        field instanceof CronDayOfMonth || field instanceof CronDayOfWeek || field instanceof CronYear;
+      if (isDayOrYearField && !field.isWildcard) {
         return null;
       }
       return field.hasQuestionMarkChar ? '?' : '*';

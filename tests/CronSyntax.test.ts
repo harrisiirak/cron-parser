@@ -14,6 +14,8 @@ const CRONTAB = [
   CronSyntaxFeature.SundayAsSeven,
 ];
 
+const ALL_BUT_YEAR = Object.values(CronSyntaxFeature).filter((feature) => feature !== CronSyntaxFeature.YearField);
+
 const parse = (expression: string, syntax: CronSyntaxOption, hashSeed = 'seed') =>
   CronExpressionParser.parse(expression, { syntax, hashSeed });
 
@@ -52,8 +54,8 @@ describe('resolving a syntax', () => {
     expect(allowed('crontab')).toEqual(CRONTAB);
   });
 
-  test('default allows every feature', () => {
-    expect(allowed('default')).toEqual(Object.values(CronSyntaxFeature));
+  test('default allows every feature but the year field', () => {
+    expect(allowed('default')).toEqual(ALL_BUT_YEAR);
   });
 
   test('a preset member is its string', () => {
@@ -98,7 +100,7 @@ describe('resolving a syntax', () => {
 
   test('everything but one feature', () => {
     expect(allowed({ extends: 'default', deny: ['secondsField'] })).toEqual(
-      Object.values(CronSyntaxFeature).filter((feature) => feature !== CronSyntaxFeature.SecondsField),
+      ALL_BUT_YEAR.filter((feature) => feature !== CronSyntaxFeature.SecondsField),
     );
   });
 
@@ -860,5 +862,39 @@ describe('presets', () => {
 
   test('default takes a hash, LW and a last weekday in one expression', () => {
     expect(() => parse('H 0 LW * 5L', 'default')).not.toThrow();
+  });
+});
+
+describe('year field', () => {
+  test('a year field can be added to default', () => {
+    expect(allowed({ extends: 'default', allow: ['yearField'] })).toEqual(Object.values(CronSyntaxFeature));
+  });
+
+  test('a year is rejected under default', () => {
+    expectRejected('0 0 12 25 12 * 2027', 'default', CronSyntaxFeature.YearField, 'year', '2027');
+  });
+
+  test('a year is reported before the seconds field', () => {
+    expectRejected('0 0 12 25 12 * 2027', 'crontab', CronSyntaxFeature.YearField, 'year', '2027');
+  });
+
+  test('seven fields need the seconds field too', () => {
+    expectRejected(
+      '0 0 12 25 12 * 2027',
+      { extends: 'crontab', allow: ['yearField'] },
+      CronSyntaxFeature.SecondsField,
+      'second',
+      '0',
+    );
+  });
+
+  test('a step in the year needs the step feature', () => {
+    expectRejected(
+      '0 0 12 25 12 * 2027-2030/2',
+      only('secondsField', 'yearField'),
+      CronSyntaxFeature.StepValues,
+      'year',
+      '2027-2030/2',
+    );
   });
 });
