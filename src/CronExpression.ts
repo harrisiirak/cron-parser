@@ -1,6 +1,7 @@
 import { CronDate, DateMathOp, TimeUnit } from './CronDate.js';
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronFieldType, HourRange, MonthRange, SixtyRange } from './fields/index.js';
+import type { CronSyntaxOption } from './CronSyntax.js';
 
 export type CronExpressionOptions = {
   currentDate?: Date | string | number | CronDate;
@@ -10,6 +11,7 @@ export type CronExpressionOptions = {
   expression?: string;
   hashSeed?: string;
   strict?: boolean;
+  syntax?: CronSyntaxOption;
 };
 
 /**
@@ -382,8 +384,9 @@ export class CronExpression {
   }
 
   /**
-   * Returns the string representation of the cron expression.
-   * @returns {CronDate} - The next schedule date.
+   * Returns the cron expression as it was given to `parse()`. A predefined or empty one is returned as the expression
+   * it stands for.
+   * @returns {string} - The cron expression.
    */
   toString(): string {
     /* istanbul ignore next - should be impossible under normal use to trigger the or branch */

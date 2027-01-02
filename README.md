@@ -90,6 +90,7 @@ In a day-of-week range, `05-SUN` and `FRI-SUN` both mean `5-7`. The ranges `0-SU
 | tz          | string                   | Timezone (e.g., 'Europe/London')                                                                                            |
 | hashSeed    | string                   | A seed to be used in conjunction with the `H` special character                                                             |
 | strict      | boolean                  | Enable strict mode validation                                                                                               |
+| syntax      | string \| object         | Restricts the accepted cron syntax, see [Restricting Syntax](#restricting-syntax)                                           |
 
 When using string dates, the following formats are supported:
 
@@ -227,7 +228,7 @@ In several implementations of CRON, it's ambiguous to specify both the Day Of Mo
 To resolve this ambiguity, you can activate the strict mode of the library. When strict mode is enabled, the library enforces several validation rules:
 
 1. **Day Of Month and Day Of Week**: Prevents the simultaneous setting of both Day Of Month and Day Of Week fields
-2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week)
+2. **Complete Expression**: Requires all 6 fields to be present in the expression (second, minute, hour, day of month, month, day of week), or 5 fields when the `syntax` option does not allow a seconds field (see [Restricting Syntax](#restricting-syntax)). A predefined expression such as `@daily` passes, because it stands for all 6 fields.
 3. **Non-empty Expression**: Rejects empty expressions that would otherwise default to '0 \* \* \* \* \*'
 4. **Usable Hashed Range and Step**: Rejects a hash the field cannot satisfy - a range reaching outside the field, such as `H(0-5)` in day of month, or a step wider than the range it applies to, such as `H(1-5)/10` (see [Hash support](#hash-support))
 
@@ -266,6 +267,129 @@ try {
   // Error: Invalid step: 10, wider than the 1-5 range of the minute field
 }
 ```
+
+### Restricting Syntax
+
+The `syntax` option makes `parse()` accept only part of the cron syntax and throw for everything else. A form that previews run times for a backend that takes plain cron can use `syntax: 'posix'` to reject `@weekly`, a seconds field or `5L`, which that backend would refuse. Without the option, every syntax is accepted.
+
+A preset is one name for a common syntax:
+
+| `CronSyntaxPreset` member | String    | Allowed features                                                               |
+| ------------------------- | --------- | ------------------------------------------------------------------------------ |
+| `Posix`                   | `posix`   | none                                                                           |
+| `Crontab`                 | `crontab` | `predefinedExpressions`, `monthAndWeekdayNames`, `stepValues`, `sundayAsSeven` |
+| `Default`                 | `default` | every feature                                                                  |
+
+`posix` allows no feature, so it is the POSIX minimum: exactly five fields holding numbers, `*`, lists with `,` and ranges with `-`, and a day of week from 0 to 6.
+
+`default` accepts what the parser accepts without the option, so it is the base to extend with `deny`.
+
+A feature can be given as the `CronSyntaxFeature` member or as its string. Both mean the same, and the same goes for the presets:
+
+| `CronSyntaxFeature` member   | String                       | Accepts                                                                                                     | Example                                          |
+| ---------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `SecondsField`               | `secondsField`               | a sixth field in front, for seconds                                                                         | `0 0 12 * * *`                                   |
+| `MissingFields`              | `missingFields`              | fewer than five fields, or an empty expression; the missing ones are filled in                              | `0 12 * *`, `''`                                 |
+| `PredefinedExpressions`      | `predefinedExpressions`      | the names Linux cron knows: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` | `@daily`                                         |
+| `ExtraPredefinedExpressions` | `extraPredefinedExpressions` | the names only this library knows: `@minutely`, `@secondly`, `@weekdays`, `@weekends`                       | `@weekdays`                                      |
+| `MonthAndWeekdayNames`       | `monthAndWeekdayNames`       | `JAN`-`DEC` and `SUN`-`SAT`, in any case                                                                    | `0 0 * JAN MON-FRI`                              |
+| `StepValues`                 | `stepValues`                 | a step after `*`, `?` or a range                                                                            | `*/5 * * * *`, `10-40/10 * * * *`                |
+| `StepFromSingleValue`        | `stepFromSingleValue`        | a step after a single value, read as "from this value to the end"                                           | `5/10 * * * *`                                   |
+| `SundayAsSeven`              | `sundayAsSeven`              | `7` for Sunday in the day of week                                                                           | `0 0 * * 7`, `0 0 * * 5-7`                       |
+| `QuestionMark`               | `questionMark`               | `?` in place of `*`                                                                                         | `0 0 ? * 1`                                      |
+| `LastDay`                    | `lastDay`                    | `L` in the day of month, and a weekday followed by `L` in the day of week                                   | `0 0 L * *`, `0 0 * * 5L`                        |
+| `LastWeekday`                | `lastWeekday`                | `LW` in the day of month: the last weekday of the month                                                     | `0 0 LW * *`                                     |
+| `NthWeekday`                 | `nthWeekday`                 | `#` in the day of week                                                                                      | `0 0 * * 1#2`                                    |
+| `HashedValues`               | `hashedValues`               | `H` in any of its forms                                                                                     | `H * * * *`, `H(0-29)/10 * * * *`, `H/5 * * * *` |
+
+An expression is accepted when every feature it uses is allowed. A token that uses two features needs both, so `MON-FRI/2` needs `monthAndWeekdayNames` and `stepValues`. `LW` is a feature of its own, so denying `lastDay` does not reject it. A predefined expression is checked by its name, so `@secondly` also needs `secondsField`.
+
+A definition object builds a syntax inline. `extends` is the syntax to start from, a preset or another definition, `allow` adds features and `deny` removes them. Without `extends` the definition starts from nothing, which is the same as `posix`:
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+// From scratch: steps and nothing else on top of plain cron
+CronExpressionParser.parse('*/5 * * * *', { syntax: { allow: ['stepValues'] } });
+
+// From crontab, with seconds added
+CronExpressionParser.parse('0 0 12 * * *', { syntax: { extends: 'crontab', allow: ['secondsField'] } });
+
+// From crontab, without Sunday as 7: 0 0 * * 7 would throw
+CronExpressionParser.parse('0 0 * * 1', { syntax: { extends: 'crontab', deny: ['sundayAsSeven'] } });
+
+// Everything except seconds and missing fields: 0 12 * * would throw
+CronExpressionParser.parse('0 0 L * *', { syntax: { extends: 'default', deny: ['secondsField', 'missingFields'] } });
+```
+
+The same kind of definition with the named members only:
+
+```typescript
+import { CronExpressionParser, CronSyntaxFeature, CronSyntaxPreset, type CronSyntaxOption } from 'cron-parser';
+
+// From crontab, with seconds and the last day added, and without Sunday as 7
+const syntax: CronSyntaxOption = {
+  extends: CronSyntaxPreset.Crontab,
+  allow: [CronSyntaxFeature.SecondsField, CronSyntaxFeature.LastDay],
+  deny: [CronSyntaxFeature.SundayAsSeven],
+};
+
+CronExpressionParser.parse('0 0 12 L * *', { syntax });
+```
+
+`deny` needs `extends`, so `{ deny: ['stepValues'] }` throws. A feature in both `allow` and `deny` throws too, and so does a key other than `extends`, `allow` and `deny`. In TypeScript a misspelt feature or preset does not compile.
+
+To use a syntax in more than one place, keep the definition in a constant. `satisfies` makes TypeScript check it, and another definition can extend it:
+
+```typescript
+import { CronExpressionParser, type CronSyntaxDefinition } from 'cron-parser';
+
+const BACKEND = { extends: 'crontab', allow: ['secondsField'] } satisfies CronSyntaxDefinition;
+
+CronExpressionParser.parse('0 0 12 * * *', { syntax: BACKEND });
+
+// The same without Sunday as 7: 0 0 12 * * 7 would throw
+CronExpressionParser.parse('0 0 12 * * 1', { syntax: { extends: BACKEND, deny: ['sundayAsSeven'] } });
+```
+
+An expression that uses a feature the syntax does not allow throws a `CronSyntaxError`. It has the `feature` that is not allowed, the `field` it was written in and the `value` as typed. `field` is absent when the feature is not in one field, such as a missing field or a predefined expression. When an expression uses more than one feature the syntax does not allow, only the first one is reported.
+
+```typescript
+import { CronExpressionParser, CronSyntaxError } from 'cron-parser';
+
+try {
+  CronExpressionParser.parse('0 0 * * 5L', { syntax: 'crontab' });
+} catch (err) {
+  if (err instanceof CronSyntaxError) {
+    console.log(err.feature); // "lastDay"
+    console.log(err.field); // "dayOfWeek"
+    console.log(err.value); // "5L"
+    console.log(err.message); // "Syntax error, last day (L) is not allowed in the dayOfWeek field, got value: 5L"
+  }
+}
+```
+
+A wrong `syntax` option throws a plain `Error`, not a `CronSyntaxError`. The syntax is checked after the fields are parsed, so an invalid expression gives its own error first. A `CronSyntaxError` comes before an error about a time zone or a date. In [strict mode](#strict-mode) the field count is five instead of six when the syntax does not allow a seconds field.
+
+`crontab` follows Vixie cron and cronie, the cron of most Linux systems, but it does not copy them bug for bug. These are the known differences from real cron:
+
+- `@reboot` is never accepted, because it is not a schedule.
+- A value that a list names twice is rejected as a duplicate, with or without `syntax`. That covers `0,7` in the day of week, where both name Sunday, and `1-5,3`. Real cron accepts these. The one exception is a day of month that the only listed month never has, when another listed day of the month occurs in it: `0 0 1,31,31 2 *` drops both 31s and is accepted.
+- An expression whose days of the month never occur in the listed months is rejected, with or without `syntax`, when the day of week is `*`. That covers `0 0 31 2 *`, which real cron accepts and never runs. A day of week keeps it: `0 0 31 2 1` runs on the Mondays of February, so it is accepted.
+- cronie's `~` is not supported.
+- Real cron joins the day of month and day of week with AND when either one starts with `*`, so `0 0 */2 * 1` runs only on Mondays that fall on an odd day of the month. This library runs it on every odd day and on every Monday, with or without `syntax`, because the option only accepts or rejects text and does not change what an expression means.
+
+A validator is best built from scratch or from `crontab`. When an update makes the parser accept more on its own, `default` accepts it too.
+
+`stringify()` can return text outside the syntax. `0,15,30,45 * * * *` passes `posix`, and it stringifies to `*/15 * * * *`, which uses steps:
+
+```typescript
+import { CronExpressionParser } from 'cron-parser';
+
+CronExpressionParser.parse('0,15,30,45 * * * *', { syntax: 'posix' }).stringify(); // "*/15 * * * *"
+```
+
+Fields built without the parser are not checked, such as the ones made with `CronFieldCollection.from`, because there is no text to check.
 
 ### Last Day of Month/Week Support
 

@@ -1,5 +1,6 @@
 import { CronFieldCollection } from './CronFieldCollection.js';
 import { CronExpression, CronExpressionOptions } from './CronExpression.js';
+import { CronSyntax, CronSyntaxFeature, type RawCronExpression } from './CronSyntax.js';
 import { type PRNG, seededRandom } from './utils/random.js';
 import {
   CronSecond,
@@ -67,15 +68,6 @@ export enum DayOfWeek {
   sat = 6,
 }
 
-export type RawCronFields = {
-  second: string;
-  minute: string;
-  hour: string;
-  dayOfMonth: string;
-  month: string;
-  dayOfWeek: string;
-};
-
 /**
  * Static class that parses a cron expression and returns a CronExpression object.
  * @static
@@ -98,16 +90,23 @@ export class CronExpressionParser {
    * Parses a cron expression and returns a CronExpression object.
    * @param {string} expression - The cron expression to parse.
    * @param {CronExpressionOptions} [options={}] - The options to use when parsing the expression.
-   * @param {boolean} [options.strict=false] - If true, will throw an error if the expression contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy.
+   * @param {boolean} [options.strict=false] - If true, will throw an error if the expression has fewer fields than required (six, or five when the syntax has no seconds field), contains both dayOfMonth and dayOfWeek, or a hashed range or step the field cannot satisfy.
    * @param {CronDate} [options.currentDate=new CronDate(undefined, 'UTC')] - The date to use when calculating the next/previous occurrence.
+   * @param {CronSyntaxOption} [options.syntax] - The syntax the expression must use: a preset name or a definition. Omitted is the same as `default`.
    *
    * @returns {CronExpression} A CronExpression object.
+   * @throws {CronSyntaxError} When the expression uses a feature the `syntax` option does not allow.
+   * @throws {Error} When the expression is invalid, or the `syntax` option is not a preset name or a valid definition.
    */
   static parse(expression: string, options: CronExpressionOptions = {}): CronExpression {
     const { strict = false, hashSeed } = options;
     const rand = seededRandom(hashSeed);
+    const syntax = CronSyntax.from(options.syntax);
 
-    const rawFields = CronExpressionParser.#getRawFields(expression, strict);
+    // Without a seconds field in the syntax, strict mode takes five fields
+    const minFieldsCount = syntax.allows(CronSyntaxFeature.SecondsField) ? 6 : 5;
+    const rawExpression = CronExpressionParser.#getRawExpression(expression, strict, minFieldsCount);
+    const rawFields = rawExpression.fields;
     // `?` is an alias for `*`, so either of them leaves the day field unrestricted
     const isWildcard = (value: string) => value === '*' || value === '?';
     if (strict && !isWildcard(rawFields.dayOfMonth) && !isWildcard(rawFields.dayOfWeek)) {
@@ -160,56 +159,64 @@ export class CronExpressionParser {
     ) as DayOfWeekRange[];
 
     const fields = new CronFieldCollection({
-      second: new CronSecond(second, { rawValue: rawFields.hasSecondsField ? rawFields.second : '' }),
+      second: new CronSecond(second, { rawValue: rawExpression.hasSecondsField ? rawFields.second : '' }),
       minute: new CronMinute(minute, { rawValue: rawFields.minute }),
       hour: new CronHour(hour, { rawValue: rawFields.hour }),
       dayOfMonth: CronDayOfMonth.fromMonth(month, dayOfMonth, { rawValue: rawFields.dayOfMonth }),
       month: new CronMonth(month, { rawValue: rawFields.month }),
       dayOfWeek: new CronDayOfWeek(dayOfWeek, { rawValue: rawFields.dayOfWeek, nthDayOfWeek }),
     });
-    return new CronExpression(fields, { ...options, expression: rawFields.expression });
+    syntax.check(rawExpression);
+
+    return new CronExpression(fields, { ...options, expression: rawExpression.source });
   }
 
   /**
-   * Get the raw fields from a cron expression.
+   * Split a cron expression into its raw fields.
    * @param {string} expression - The cron expression to parse.
-   * @param {boolean} strict - If true, will throw an error if the expression contains both dayOfMonth and dayOfWeek.
+   * @param {boolean} strict - If true, will throw an error if the expression is empty or has fewer fields than `minFieldsCount`.
+   * @param {number} minFieldsCount - The fewest fields strict mode accepts: six, or five when the syntax has no seconds field.
    * @private
-   * @returns {RawCronFields} The raw fields.
+   * @returns {RawCronExpression} The raw fields, with what the syntax check needs to know about the expression.
    */
-  static #getRawFields(
-    expression: string,
-    strict: boolean,
-  ): RawCronFields & { hasSecondsField: boolean; expression: string } {
-    // The fields are read from the trimmed expression, so look up a predefined one the same way
-    const trimmed = expression?.trim();
-    const isPredefined = !!trimmed && Object.hasOwn(PredefinedExpressions, trimmed);
-    if (isPredefined) {
-      expression = PredefinedExpressions[trimmed as keyof typeof PredefinedExpressions];
-    }
+  static #getRawExpression(expression: string, strict: boolean, minFieldsCount: number): RawCronExpression {
+    const input = expression?.trim() ?? '';
+    const isPredefined = Object.hasOwn(PredefinedExpressions, input);
     if (strict && !expression.length) {
       throw new Error('Invalid cron expression');
     }
-    expression = expression || '0 * * * * *';
-    if (expression.length > MAX_EXPRESSION_LENGTH) {
+    // What the fields are read from: a predefined name stands for an expression, and an empty one runs every minute
+    const source = isPredefined
+      ? PredefinedExpressions[input as keyof typeof PredefinedExpressions]
+      : expression || '0 * * * * *';
+    if (source.length > MAX_EXPRESSION_LENGTH) {
       throw new Error(`Invalid cron expression, too long, expected at most ${MAX_EXPRESSION_LENGTH} characters`);
     }
-    const atoms = expression.trim().split(/\s+/);
-    if (strict && atoms.length < 6) {
-      throw new Error('Invalid cron expression, expected 6 fields');
+    const atoms = source.trim().split(/\s+/);
+    if (strict && atoms.length < minFieldsCount) {
+      throw new Error(`Invalid cron expression, expected ${minFieldsCount} fields`);
     }
     if (atoms.length > 6) {
       throw new Error('Invalid cron expression, too many fields');
     }
     // Seconds count as given only when the input itself had six fields:
     // not for the empty-expression default and not for @ aliases.
-    const hasSecondsField = !!trimmed && !isPredefined && atoms.length === 6;
+    const hasSecondsField = input !== '' && !isPredefined && atoms.length === 6;
+    // Counted before the missing fields are filled in below. An empty expression has none.
+    const fieldCount = input === '' ? 0 : atoms.length;
     const defaults = ['0', '*', '*', '*', '*', '*'];
     if (atoms.length < defaults.length) {
       atoms.unshift(...defaults.slice(0, defaults.length - atoms.length));
     }
     const [second, minute, hour, dayOfMonth, month, dayOfWeek] = atoms;
-    return { second, minute, hour, dayOfMonth, month, dayOfWeek, hasSecondsField, expression };
+    return {
+      fields: { second, minute, hour, dayOfMonth, month, dayOfWeek },
+      fieldCount,
+      hasSecondsField,
+      isPredefined,
+      input,
+      source,
+    };
   }
 
   /**

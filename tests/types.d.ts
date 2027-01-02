@@ -1,5 +1,16 @@
 import { expectAssignable, expectNotAssignable } from 'tsd';
-import { DayOfMonthRange, DayOfWeekLast, DayOfWeekRange, HourRange, MonthRange, SixtyRange } from '../src/index.js';
+import {
+  CronExpressionOptions,
+  CronSyntaxFeature,
+  CronSyntaxOption,
+  CronSyntaxPreset,
+  DayOfMonthRange,
+  DayOfWeekLast,
+  DayOfWeekRange,
+  HourRange,
+  MonthRange,
+  SixtyRange,
+} from '../src/index.js';
 import { Months } from '../src/CronExpressionParser.js';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -88,3 +99,32 @@ expectNotAssignable<DayOfWeekLast>(5);
 
 // Assert the MonthsEnum
 expectAssignable<keyof typeof Months>('jan');
+
+// Assert that the syntax option accepts a preset and rejects any other name
+expectAssignable<CronSyntaxOption>('crontab');
+expectAssignable<CronSyntaxOption>(CronSyntaxPreset.Posix);
+expectNotAssignable<CronSyntaxOption>('crontba');
+expectNotAssignable<CronSyntaxOption>({ extends: 'crontba' });
+expectNotAssignable<CronSyntaxOption>(Symbol('backend'));
+
+// Assert that the syntax option accepts definition objects
+expectAssignable<CronSyntaxOption>({});
+expectAssignable<CronSyntaxOption>({ allow: ['stepValues'] });
+expectAssignable<CronSyntaxOption>({ allow: [CronSyntaxFeature.StepValues] });
+expectAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['sundayAsSeven'] });
+expectAssignable<CronSyntaxOption>({ extends: { extends: 'crontab', deny: ['stepValues'] }, allow: [], deny: [] });
+expectAssignable<CronSyntaxOption>({ extends: undefined, allow: undefined, deny: undefined });
+
+// Assert that a feature and a preset can be written as a plain string
+expectAssignable<CronSyntaxFeature>('lastDay');
+expectAssignable<CronSyntaxPreset>('crontab');
+expectNotAssignable<CronSyntaxFeature>('stepValue');
+
+// Assert that the syntax option rejects a misspelt feature and deny without extends
+expectNotAssignable<CronSyntaxOption>({ allow: ['stepValue'] });
+expectNotAssignable<CronSyntaxOption>({ extends: 'crontab', deny: ['stepValue'] });
+expectNotAssignable<CronSyntaxOption>({ deny: ['secondsField'] });
+expectNotAssignable<CronSyntaxOption>({ extends: undefined, deny: [] });
+
+// Assert that the parser options accept an undefined syntax
+expectAssignable<CronExpressionOptions>({ syntax: undefined });
