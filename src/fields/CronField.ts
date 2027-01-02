@@ -5,6 +5,7 @@ import { CronChars, CronConstraints, CronFieldType, CronMax, CronMin } from './t
  * @typedef {Object} SerializedCronField
  * @property {boolean} wildcard - Indicates if the field is a wildcard.
  * @property {(number|string)[]} values - The values of the field.
+ * @property {number} [nthDayOfWeek] - The nth day of the week.
  */
 export type SerializedCronField = {
   wildcard: boolean;
