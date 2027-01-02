@@ -155,7 +155,7 @@ const options = {
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
 
-**Automatic clamping**: If `currentDate` is outside the bounds defined by `startDate` and `endDate`, it will be automatically adjusted:
+**Automatic clamping**: If `currentDate` or a date passed to `reset(date)` is outside the bounds defined by `startDate` and `endDate`, it will be automatically adjusted:
 
 ```typescript
 const options = {
@@ -166,6 +166,8 @@ const options = {
 // currentDate will be clamped to startDate (2023-01-01T00:00:00Z)
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
+
+A date passed to `reset(date)` that rounds into the range at second precision is retained, so iteration can still return a schedule on the boundary.
 
 **Validation during iteration**: While the initial `currentDate` is automatically adjusted, the library still validates date bounds during iteration:
 
