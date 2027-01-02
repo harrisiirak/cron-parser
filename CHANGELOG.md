@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.12.2 - 2027-01-02
+
+### What's Changed
+* fix: reject non-integer take limits instead of rounding or looping forever by @baimocn in https://github.com/harrisiirak/cron-parser/pull/531
+* fix: reject unrepresentable nth-weekday serialization by @mayankdhingra02 in https://github.com/harrisiirak/cron-parser/pull/529
+* fix(parser): resolve SUN after numeric weekday range starts by @MaxQian888 in https://github.com/harrisiirak/cron-parser/pull/536
+* fix: stringify the supplied day-of-week field by @linhongyu510 in https://github.com/harrisiirak/cron-parser/pull/537
+* fix: report crontab entries with missing fields by @Writepro in https://github.com/harrisiirak/cron-parser/pull/541
+* fix: do not skip an hour when next() follows prev() by @Writepro in https://github.com/harrisiirak/cron-parser/pull/540
+* fix(fields): honor nth occurrences when reusing all weekday values by @MumuTW in https://github.com/harrisiirak/cron-parser/pull/549
+
+### New Contributors
+* @mayankdhingra02 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/529
+* @MaxQian888 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/536
+* @linhongyu510 made their first contribution in https://github.com/harrisiirak/cron-parser/pull/537
+* @Writepro made their first contribution in https://github.com/harrisiirak/cron-parser/pull/541
+* @MumuTW made their first contribution in https://github.com/harrisiirak/cron-parser/pull/549
+
+**Full Changelog**: https://github.com/harrisiirak/cron-parser/compare/v5.12.1...v5.12.2
+
 ## v5.12.1 - 2026-12-27
 
 ### What's Changed
