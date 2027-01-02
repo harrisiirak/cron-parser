@@ -195,6 +195,10 @@ export class CronExpression {
 
     // Roll over to the next/previous hour and start from the min/max allowed minute/second.
     currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
+    // The end of a DST gap can be inside an hour, and the minutes before it do not exist.
+    if (!reverse && currentDate.getMinutes() > 0) {
+      return;
+    }
     currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
     currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
   }
@@ -351,12 +355,16 @@ export class CronExpression {
     const dt = new CronDate(date, this.#tz);
 
     // Check basic time fields first
-    if (
-      !second.values.includes(<SixtyRange>dt.getSeconds()) ||
-      !minute.values.includes(<SixtyRange>dt.getMinutes()) ||
-      !hour.values.includes(<HourRange>dt.getHours()) ||
-      !month.values.includes(<MonthRange>(dt.getMonth() + 1))
-    ) {
+    if (!second.values.includes(<SixtyRange>dt.getSeconds()) || !minute.values.includes(<SixtyRange>dt.getMinutes())) {
+      return false;
+    }
+
+    // An hour skipped by a DST change is moved to the hour the clock landed on
+    if (this.#isSkippedHourScheduled(dt)) {
+      return true;
+    }
+
+    if (!hour.values.includes(<HourRange>dt.getHours()) || !month.values.includes(<MonthRange>(dt.getMonth() + 1))) {
       return false;
     }
 
@@ -431,6 +439,41 @@ export class CronExpression {
   }
 
   /**
+   * Determines if the date is in the hour a DST change landed on and any of the skipped hours is scheduled.
+   * The walk is modular because a gap can wrap midnight. The hours before midnight belong to the previous day.
+   *
+   * @param {CronDate} date - The date to check.
+   * @returns {boolean} - True if a skipped hour matches the cron expression; otherwise, false.
+   * @private
+   */
+  #isSkippedHourScheduled(date: CronDate): boolean {
+    // A schedule that runs every hour has no run to move.
+    if (this.#fields.hour.values.length === 24) {
+      return false;
+    }
+    const skippedHour = date.getSkippedHour();
+    if (skippedHour === null) {
+      return false;
+    }
+    const landingHour = date.getHours();
+    for (let skipped = skippedHour; skipped !== landingHour; skipped = (skipped + 1) % 24) {
+      if (CronExpression.#matchSchedule(skipped, this.#fields.hour.values)) {
+        const day = new CronDate(date);
+        if (skipped > landingHour) {
+          day.subtractDay();
+        }
+        if (
+          CronExpression.#matchSchedule(day.getMonth() + 1, this.#fields.month.values) &&
+          this.#matchDayOfMonth(day)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Determines if the current hour matches the cron expression.
    *
    * @param {CronDate} currentDate - The current date object.
@@ -451,14 +494,8 @@ export class CronExpression {
     const isDstEnd = currentDate.dstEnd === currentHour;
 
     // DST start: accept the landing hour when a skipped hour was scheduled.
-    // The walk is modular because a gap can wrap midnight, and confined to the
-    // landing hour so it stops once the clock moves past the window.
-    if (currentDate.dstStart !== null && currentDate.dstStartLandingHour === currentHour) {
-      for (let skipped = currentDate.dstStart; skipped !== currentHour; skipped = (skipped + 1) % 24) {
-        if (CronExpression.#matchSchedule(skipped, hourValues)) {
-          return true;
-        }
-      }
+    if (!isMatch && !reverse && this.#isSkippedHourScheduled(currentDate)) {
+      return true;
     }
 
     // DST end: avoid returning the repeated hour twice when searching forward.
@@ -494,6 +531,10 @@ export class CronExpression {
         // Overshoot protection: a spring-forward step can jump 2 wall-clock hours.
         if (!reverse && currentDate.getHours() >= nextHour) break;
         if (reverse && currentDate.getHours() <= nextHour) break;
+      }
+      // A step that stops inside an hour is at the end of a DST gap, and the minutes before it do not exist.
+      if (!reverse && currentDate.getMinutes() > 0) {
+        return false;
       }
     } else {
       currentDate.setHours(nextHour);
@@ -544,18 +585,27 @@ export class CronExpression {
       }
     }
 
+    // A run that a DST change moved over midnight matches the previous day, so it can miss the month and the day below.
+    // That needs no check when the previous day is known not to match.
+    let isPreviousDayMissed = reverse;
     let stepCount = 0;
     while (++stepCount < LOOP_LIMIT) {
       this.#validateTimeSpan(currentDate);
 
-      if (!CronExpression.#matchSchedule(currentDate.getMonth() + 1, this.#fields.month.values)) {
+      if (
+        !CronExpression.#matchSchedule(currentDate.getMonth() + 1, this.#fields.month.values) &&
+        (isPreviousDayMissed || !this.#isSkippedHourScheduled(currentDate))
+      ) {
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Month, this.#fields.hour.values.length);
+        isPreviousDayMissed = true;
         continue;
       }
-      if (!this.#matchDayOfMonth(currentDate)) {
+      if (!this.#matchDayOfMonth(currentDate) && (isPreviousDayMissed || !this.#isSkippedHourScheduled(currentDate))) {
         currentDate.applyDateOperation(dateMathVerb, TimeUnit.Day, this.#fields.hour.values.length);
+        isPreviousDayMissed = true;
         continue;
       }
+      isPreviousDayMissed = reverse;
       if (!this.#matchHour(currentDate, dateMathVerb, reverse)) {
         continue;
       }

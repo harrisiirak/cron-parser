@@ -1773,6 +1773,175 @@ describe('CronExpressionParser', () => {
       },
     );
 
+    test.each([
+      // 02:00 -> 03:00, 02:30 runs at 03:30
+      ['America/New_York', '0 30 2 * * *', '2026-03-08T03:05:00-04:00', '2026-03-08T07:30:00.000Z'],
+      ['Europe/Berlin', '0 30 2 * * *', '2026-03-29T03:05:00+02:00', '2026-03-29T01:30:00.000Z'],
+      ['America/New_York', '0 */20 2 * * *', '2026-03-08T03:00:00-04:00', '2026-03-08T07:20:00.000Z'],
+      ['America/New_York', '0 0 2,4 * * *', '2026-03-08T03:00:00-04:00', '2026-03-08T08:00:00.000Z'],
+      // 00:00 -> 01:00, so the skipped hour is the first one of the day
+      ['America/Santiago', '0 30 0 * * *', '2026-09-06T01:05:00-03:00', '2026-09-06T04:30:00.000Z'],
+      // 01:00 -> 03:00, two hours are skipped
+      ['Antarctica/Troll', '0 30 1 * * *', '2026-03-29T03:05:00+02:00', '2026-03-29T01:30:00.000Z'],
+      // 23:00 -> 00:00, so the skipped hour is the last one of the previous day
+      ['America/Nuuk', '0 30 23 * * *', '2026-03-29T00:05:00-01:00', '2026-03-29T01:30:00.000Z'],
+    ])(
+      'next() finds the rest of a skipped hour when starting after the DST gap - %s, %s, %s',
+      (tz, expression, currentDate, expected) => {
+        const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+
+        expect(interval.next().toISOString()).toEqual(expected);
+        expect(interval.includesDate(new Date(expected))).toBeTruthy();
+      },
+    );
+
+    test.each([
+      // 23:00 -> 00:00 on the night from Saturday 30 to Sunday 31 March 2024, 23:30 on Saturday runs at 00:30 on Sunday
+      [
+        'America/Nuuk',
+        '0 30 23 * * 6',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-04-07T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 * * 0',
+        '2024-03-30T12:00:00Z',
+        ['2024-04-01T00:30:00.000Z', '2024-04-08T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 30 * *',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-05-01T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 23 L * *',
+        '2024-03-30T12:00:00Z',
+        ['2024-04-01T00:30:00.000Z', '2024-05-01T00:30:00.000Z'],
+      ],
+      [
+        'America/Nuuk',
+        '0 30 0,23 * * 6',
+        '2024-03-30T12:00:00Z',
+        ['2024-03-31T01:30:00.000Z', '2024-04-06T01:30:00.000Z'],
+      ],
+      // every hour runs on Saturday, so nothing moves to Sunday
+      ['America/Nuuk', '0 0 * * * 6', '2024-03-30T23:30:00Z', ['2024-03-31T00:00:00.000Z', '2024-04-06T01:00:00.000Z']],
+      // 02:45 -> 03:45, 03:55 still exists but 02:50 and 03:30 do not
+      [
+        'Pacific/Chatham',
+        '0 55 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:10:00.000Z', '2026-09-27T14:10:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 30 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:45:00.000Z', '2026-09-27T13:45:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 50 2 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:05:00.000Z', '2026-09-27T13:05:00.000Z'],
+      ],
+      // 03:00 is skipped and runs at 04:00, after the 03:50 and 03:55 that still exist
+      [
+        'Pacific/Chatham',
+        '0 0,55 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:10:00.000Z', '2026-09-26T14:15:00.000Z'],
+      ],
+      [
+        'Pacific/Chatham',
+        '0 0,30,50 3 * * *',
+        '2026-09-26T12:00:00Z',
+        ['2026-09-26T14:05:00.000Z', '2026-09-26T14:15:00.000Z'],
+      ],
+      // 02:00 -> 02:30, 02:35 still exists but 02:10 does not
+      [
+        'Australia/Lord_Howe',
+        '0 10,35 * * * *',
+        '2026-10-03T15:20:00Z',
+        ['2026-10-03T15:35:00.000Z', '2026-10-03T16:10:00.000Z'],
+      ],
+    ])('moves only the runs that a DST gap skips - %s, %s', (tz, expression, currentDate, expected) => {
+      const interval = CronExpressionParser.parse(expression, { tz, currentDate });
+      expect(interval.take(2).map((date) => date.toISOString())).toEqual(expected);
+
+      const included: string[] = [];
+      for (let time = Date.parse(currentDate); time <= Date.parse(expected[1]); time += 300_000) {
+        if (interval.includesDate(new Date(time))) {
+          included.push(new Date(time).toISOString());
+        }
+      }
+      expect(included).toEqual(expected);
+    });
+
+    test('next() gets past a clock change that repeats half an hour', () => {
+      // 03:00 -> 02:30
+      const interval = CronExpressionParser.parse('0 43 3,4 * * 0', {
+        tz: 'America/Caracas',
+        currentDate: '2007-12-08T16:38:00Z',
+      });
+      expect(interval.take(2).map((date) => date.toISOString())).toEqual([
+        '2007-12-09T08:13:00.000Z',
+        '2007-12-09T09:13:00.000Z',
+      ]);
+    });
+
+    test('next() does not move a skipped hour past the hour the clock landed on', () => {
+      const options = { tz: 'America/New_York', currentDate: '2026-03-08T03:30:00-04:00' };
+
+      const skipped = CronExpressionParser.parse('0 30 2 * * *', options);
+      expect(skipped.next().toISOString()).toEqual('2026-03-09T06:30:00.000Z');
+
+      const notSkipped = CronExpressionParser.parse('0 45 1 * * *', options);
+      expect(notSkipped.next().toISOString()).toEqual('2026-03-09T05:45:00.000Z');
+    });
+
+    test.each([
+      ['America/New_York', '0 */15 2 * * *', '2026-03-08T00:00:00-05:00'],
+      ['America/New_York', '0 */15 2-4 * * 0', '2026-03-08T00:00:00-05:00'],
+      ['America/Santiago', '0 */15 0 * * *', '2026-09-05T12:00:00-04:00'],
+      ['Antarctica/Troll', '0 */15 1,2 * * *', '2026-03-29T00:00:00Z'],
+      ['America/Nuuk', '0 */15 23 * * *', '2026-03-28T12:00:00-02:00'],
+    ])(
+      'parsing again on every run gives the same dates as one iterator across a DST gap - %s, %s',
+      (tz, expression, currentDate) => {
+        const dates = CronExpressionParser.parse(expression, { tz, currentDate }).take(10);
+
+        let previous = new Date(currentDate);
+        for (const date of dates) {
+          const next = CronExpressionParser.parse(expression, { tz, currentDate: previous }).next();
+          expect(next.toISOString()).toEqual(date.toISOString());
+          previous = next.toDate();
+        }
+      },
+    );
+
+    test('includesDate() accepts exactly the dates next() returns across a DST gap', () => {
+      const interval = CronExpressionParser.parse('0 */20 2,5 * * *', {
+        tz: 'America/New_York',
+        currentDate: '2026-03-08T00:00:00-05:00',
+        endDate: '2026-03-08T23:59:59-04:00',
+      });
+      const returned = [...interval].map((date) => date.toISOString());
+
+      const included: string[] = [];
+      for (let time = Date.parse('2026-03-08T05:00:00Z'); time < Date.parse('2026-03-09T04:00:00Z'); time += 60_000) {
+        if (interval.includesDate(new Date(time))) {
+          included.push(new Date(time).toISOString());
+        }
+      }
+
+      expect(included).toEqual(returned);
+      expect(included).toHaveLength(6);
+    });
+
     test('prev() rechecks startDate after skipping the later copy of repeated time', () => {
       const interval = CronExpressionParser.parse('59 59 2 * * *', {
         tz: 'Europe/Berlin',
@@ -2295,13 +2464,9 @@ describe('CronExpressionParser', () => {
 
         const interval = CronExpressionParser.parse('30 1,2 * * *', options);
 
-        // The second value pins master's behaviour, not the correct answer:
-        // 02:30 exists on the transition day and is what was asked for, but the
-        // hour step from 01:30 crosses the shift and lands past it. Known
-        // limitation, unrelated to the gap logic this block covers.
         expect(interval.take(3).map((date) => date.toISOString())).toEqual([
           '2026-10-03T15:00:00.000Z', // 01:30 at UTC+10:30
-          '2026-10-03T16:30:00.000Z', // 03:30, where 02:30 was scheduled
+          '2026-10-03T15:30:00.000Z', // 02:30 at UTC+11:00
           '2026-10-04T14:30:00.000Z', // 01:30 on the 5th
         ]);
       });
