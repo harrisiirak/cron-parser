@@ -71,6 +71,10 @@ export class CronDayOfWeek extends CronField {
     return this.options.nthDayOfWeek ?? 0;
   }
 
+  /**
+   * Serializes the day-of-week field, including the nth occurrence when set.
+   * @returns {SerializedCronField} Serialized field
+   */
   override serialize(): SerializedCronField {
     const serialized = super.serialize();
     if (this.nthDay > 0) {
