@@ -1,4 +1,4 @@
-import { CronField, CronFieldOptions } from './CronField';
+import { CronField, CronFieldOptions, SerializedCronField } from './CronField';
 import { CronChars, CronMax, CronMin, DayOfWeekRange } from './types';
 
 const MIN_DAY = 0;
@@ -69,5 +69,13 @@ export class CronDayOfWeek extends CronField {
    */
   get nthDay(): number {
     return this.options.nthDayOfWeek ?? 0;
+  }
+
+  override serialize(): SerializedCronField {
+    const serialized = super.serialize();
+    if (this.nthDay > 0) {
+      serialized.nthDayOfWeek = this.nthDay;
+    }
+    return serialized;
   }
 }

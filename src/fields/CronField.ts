@@ -9,6 +9,7 @@ import { CronChars, CronConstraints, CronFieldType, CronMax, CronMin } from './t
 export type SerializedCronField = {
   wildcard: boolean;
   values: (number | string)[];
+  nthDayOfWeek?: number;
 };
 
 /**
