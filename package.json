@@ -1,6 +1,6 @@
 {
   "name": "cron-parser",
-  "version": "6.0.0-alpha.2",
+  "version": "6.0.0-alpha.3",
   "description": "Node.js library for parsing crontab instructions",
   "type": "module",
   "main": "dist/index.js",
