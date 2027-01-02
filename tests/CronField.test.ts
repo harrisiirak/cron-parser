@@ -30,6 +30,18 @@ describe('CronField', () => {
       expect(new CronDayOfWeek(values, { nthDayOfWeek: 0 }).isWildcard).toBe(true);
     });
 
+    test('should serialize the nth weekday occurrence', () => {
+      expect(new CronDayOfWeek([5], { nthDayOfWeek: 3 }).serialize()).toEqual({
+        wildcard: false,
+        values: [5],
+        nthDayOfWeek: 3,
+      });
+      expect(new CronDayOfWeek([5]).serialize()).toEqual({
+        wildcard: false,
+        values: [5],
+      });
+    });
+
     test('should detect wildcard based options override', () => {
       const dayOfWeekField = new CronDayOfWeek([0, 1, 2, 3, 4, 5, 6], { rawValue: '', wildcard: true });
       expect(dayOfWeekField.isWildcard).toBeTruthy();
