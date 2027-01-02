@@ -167,6 +167,8 @@ const options = {
 const interval = CronExpressionParser.parse('0 0 * * *', options);
 ```
 
+A date passed to `reset(date)` that rounds into the range at second precision is retained, so iteration can still return a schedule on the boundary.
+
 **Validation during iteration**: While the initial `currentDate` is automatically adjusted, the library still validates date bounds during iteration:
 
 ```typescript

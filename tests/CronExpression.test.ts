@@ -325,6 +325,17 @@ describe('CronExpression', () => {
       expect(expression.next().toISOString()).toBe('2022-01-02T00:00:00.000Z');
     });
 
+    test.each([
+      ['next', '2021-12-31T23:59:59.999Z', '2022-01-01T00:00:00.000Z'],
+      ['prev', '2022-01-10T00:00:00.001Z', '2022-01-10T00:00:00.000Z'],
+    ] as const)('reset just outside the range preserves the boundary for %s', (direction, date, expected) => {
+      const options = { startDate: '2022-01-01T00:00:00Z', endDate: '2022-01-10T00:00:00Z', tz: 'UTC' };
+      const expression = CronExpressionParser.parse('0 0 * * *', options);
+
+      expression.reset(new Date(date));
+      expect(expression[direction]().toISOString()).toBe(expected);
+    });
+
     test('should clamp currentDate to startDate when currentDate is before startDate', () => {
       const cronExpression = new CronExpression(fields, {
         currentDate: '2021-01-01T00:00:00Z',

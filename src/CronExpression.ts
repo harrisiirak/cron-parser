@@ -318,14 +318,24 @@ export class CronExpression {
    * Only the configured bounds are applied when setting the initial date or resetting the iterator.
    *
    * @param date {CronDate} - The date to clamp.
-   * @returns {CronDate} The original date if it is within the time span, or the nearest boundary otherwise.
+   * @param {boolean} [preserveSubsecondBoundary=false] - Keep reset dates that round into the range during iteration.
+   * @returns {CronDate} The original date if retained, or the nearest boundary otherwise.
    * @private
    */
-  #clampDate(date: CronDate): CronDate {
-    if (this.#startDate && date.getTime() < this.#startDate.getTime()) {
+  #clampDate(date: CronDate, preserveSubsecondBoundary = false): CronDate {
+    const timestamp = date.getTime();
+    if (this.#startDate && timestamp < this.#startDate.getTime()) {
+      // Forward iteration rounds fractional seconds up before validating the range.
+      if (preserveSubsecondBoundary && Math.ceil(timestamp / 1000) * 1000 >= this.#startDate.getTime()) {
+        return date;
+      }
       return this.#startDate;
     }
-    if (this.#endDate && date.getTime() > this.#endDate.getTime()) {
+    if (this.#endDate && timestamp > this.#endDate.getTime()) {
+      // Reverse iteration rounds fractional seconds down before validating the range.
+      if (preserveSubsecondBoundary && Math.floor(timestamp / 1000) * 1000 <= this.#endDate.getTime()) {
+        return date;
+      }
       return this.#endDate;
     }
     return date;
@@ -338,7 +348,7 @@ export class CronExpression {
    * @public
    */
   reset(newDate?: Date | CronDate): void {
-    this.#currentDate = newDate ? this.#clampDate(new CronDate(newDate, this.#tz)) : this.#initialDate;
+    this.#currentDate = newDate ? this.#clampDate(new CronDate(newDate, this.#tz), true) : this.#initialDate;
   }
 
   /**
